@@ -11,9 +11,9 @@ npm-debug.log*
 .env
 .env.*
 
-# Brand archive backup & local hook telemetry
+# Brand archive backup & local YakScope graph/config/telemetry
 YakScope-Brand.zip
-.yakscope/telemetry.jsonl
+.yakscope/
 
 # OS artifacts
 .DS_Store

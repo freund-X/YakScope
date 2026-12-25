@@ -1,7 +1,26 @@
-import rawConfig from '../.yakscope/config.json';
-import rawGraph from '../.yakscope/graph.json';
 import {
-  ROLE_COLORS,
+  clearSnoozedKeys,
+  computeScopeBalance,
+  evaluateGuardrails,
+  readGuardrailsEnabled,
+  readSnoozedKeys,
+  snoozeGuardrailKey,
+  writeGuardrailsEnabled,
+  type GuardrailEvaluation,
+  type GuardrailInsight,
+  type GuardrailLens,
+  type ScopeBalance,
+} from './core/guardrails';
+import rawConfig from './sample/daytrip.config.json';
+import rawGraph from './sample/daytrip.graph.json';
+import {
+  detectInitialTheme,
+  getRoleColors,
+  readStoredTheme,
+  writeStoredTheme,
+  type MapTheme,
+} from './themes';
+import {
   isConversationEntity,
   isFeatureEntity,
   type ConversationEntity,
@@ -15,7 +34,15 @@ import {
   type TransitEdge,
   type Vec3Tuple,
   type ViewGranularity,
+  type YakScopeMeta,
 } from './types';
+
+export interface StoreInit {
+  config?: ProjectMindConfig;
+  graph?: ProjectMindGraph;
+  meta?: YakScopeMeta;
+  theme?: MapTheme;
+}
 
 export type ChangeReason =
   | 'data'
@@ -24,20 +51,35 @@ export type ChangeReason =
   | 'hover'
   | 'timeline'
   | 'decay'
-  | 'filter';
+  | 'filter'
+  | 'theme';
+
+export type AttentionLens = GuardrailLens;
+
+export interface AttentionSummary {
+  collisionFiles: string[];
+  collisionConvIds: Set<string>;
+  stalledConvIds: Set<string>;
+}
 
 export class ProjectMindStore {
   public config: ProjectMindConfig;
   public graph: ProjectMindGraph;
+  public meta: YakScopeMeta;
 
   public day: number;
   public mode: ViewGranularity;
+  public theme: MapTheme;
+  public hasExplicitTheme: boolean;
   public showGraves = true;
+  public showSubagents = false;
+  public showGuardrails: boolean;
   public dormantDays: number;
   public ghostDays: number;
   public selectedId: string | null = null;
   public hoveredId: string | null = null;
   public highlightedFile: string | null = null;
+  public activeLens: AttentionLens | null = null;
   public playing = false;
   public playbackRate = 1;
 
@@ -52,22 +94,80 @@ export class ProjectMindStore {
   private historyBeforeEdits = new Map<string, ConversationEntity>();
   private listeners = new Set<(reason: ChangeReason) => void>();
   private branchSerial = 0;
+  private memorySnoozes = new Set<string>();
 
-  constructor() {
-    this.config = structuredClone(rawConfig) as ProjectMindConfig;
-    this.graph = structuredClone(rawGraph) as ProjectMindGraph;
-    this.day = this.graph.maxDay;
-    this.mode = this.config.defaultViewMode;
+  constructor(init?: StoreInit) {
+    this.config = structuredClone(init?.config ?? rawConfig) as ProjectMindConfig;
+    this.graph = structuredClone(init?.graph ?? rawGraph) as ProjectMindGraph;
+    this.meta = init?.meta
+      ? structuredClone(init.meta)
+      : {
+          mode: 'sample',
+          storageMode: this.config.storageMode,
+          isGitRepo: false,
+          warnings: [],
+        };
+    this.day = Math.max(1, this.graph.maxDay);
+    this.mode = init?.meta?.viewMode ?? this.config.defaultViewMode;
+    if (init?.theme) {
+      this.theme = init.theme;
+      this.hasExplicitTheme = true;
+    } else {
+      const storedTheme = readStoredTheme();
+      this.hasExplicitTheme = storedTheme !== null;
+      this.theme = storedTheme ?? detectInitialTheme();
+    }
     this.dormantDays = this.config.decay.dormantAfterDays;
     this.ghostDays = this.config.decay.ghostAfterDays;
+    this.showGuardrails = readGuardrailsEnabled();
 
     // Infer file-level interchange edges & attach exact overlapping filenames
     this.inferSharedCodeEdges();
 
-    // Preserve baseline Day < 28 snapshots so live edits on Day 28 stay sandboxed
+    // Preserve baseline historical snapshots so live edits on latest day stay sandboxed
+    this.captureSnapshots();
+  }
+
+  private captureSnapshots(): void {
+    this.historyBeforeEdits.clear();
     for (const c of this.graph.conversations) {
       this.historyBeforeEdits.set(c.id, structuredClone(c));
     }
+  }
+
+  public replaceData(
+    config: ProjectMindConfig,
+    graph: ProjectMindGraph,
+    meta: YakScopeMeta,
+    options?: { keepDay?: boolean; focusId?: string },
+  ): void {
+    const wasAtMax = this.day >= this.graph.maxDay;
+    this.config = structuredClone(config);
+    this.graph = structuredClone(graph);
+    this.meta = structuredClone(meta);
+    this.dormantDays = this.config.decay.dormantAfterDays;
+    this.ghostDays = this.config.decay.ghostAfterDays;
+    this.showGuardrails = readGuardrailsEnabled();
+
+    if (meta.viewMode) {
+      this.mode = meta.viewMode;
+    }
+
+    this.day =
+      options?.keepDay && !wasAtMax
+        ? Math.max(1, Math.min(this.graph.maxDay, this.day))
+        : Math.max(1, this.graph.maxDay);
+
+    this.inferSharedCodeEdges();
+    this.captureSnapshots();
+
+    if (options?.focusId && this.getEntity(options.focusId)) {
+      this.selectedId = options.focusId;
+    } else if (this.selectedId && !this.getEntity(this.selectedId)) {
+      this.selectedId = null;
+    }
+    this.hoveredId = null;
+    this.emit('data');
   }
 
   private inferSharedCodeEdges(): void {
@@ -203,7 +303,9 @@ export class ProjectMindStore {
   }
 
   public getColor(entity: MapEntity): string {
-    return ROLE_COLORS[this.isDead(entity) ? 'ghost' : this.getEffectiveRole(entity)];
+    return getRoleColors(this.theme)[
+      this.isDead(entity) ? 'ghost' : this.getEffectiveRole(entity)
+    ];
   }
 
   /** Dynamic 3D elevation delta: promoting lifts up, decay/killing sinks down toward the datum */
@@ -228,12 +330,14 @@ export class ProjectMindStore {
     if (st === 'hidden') return false;
     if (!this.showGraves && (st === 'ghost' || st === 'killed')) return false;
     if (isConversationEntity(entity)) {
+      if (!this.showSubagents && entity.isSubagent) return false;
       const role = this.getEffectiveRole(entity);
       if (!this.roleFilters[role]) return false;
     } else {
       // Feature stays visible if at least one member passes role filter (or if no role filter hides it)
       const members = this.getMembers(entity.id, false);
       const anyMemberAllowed = members.some((m) => {
+        if (!this.showSubagents && m.isSubagent) return false;
         const ms = this.getEffectiveStatus(m);
         if (!this.showGraves && (ms === 'ghost' || ms === 'killed')) return false;
         return this.roleFilters[this.getEffectiveRole(m)];
@@ -259,6 +363,121 @@ export class ProjectMindStore {
     ).length;
   }
 
+  private getWorkspaceSnoozeId(): string {
+    return this.meta.workspacePath || `project:${this.config.projectName}`;
+  }
+
+  private getSnoozedKeys(): Set<string> {
+    const stored = readSnoozedKeys(this.getWorkspaceSnoozeId());
+    for (const k of this.memorySnoozes) stored.add(k);
+    return stored;
+  }
+
+  public getSnoozedCount(): number {
+    return this.getSnoozedKeys().size;
+  }
+
+  public snoozeGuardrail(key: string): void {
+    this.memorySnoozes.add(key);
+    snoozeGuardrailKey(this.getWorkspaceSnoozeId(), key);
+    if (this.activeLens && !this.getGuardrails().byLens[this.activeLens]) {
+      this.activeLens = null;
+    }
+    this.emit('filter');
+  }
+
+  public clearSnoozes(): void {
+    this.memorySnoozes.clear();
+    clearSnoozedKeys(this.getWorkspaceSnoozeId());
+    this.emit('filter');
+  }
+
+  public getGuardrails(): GuardrailEvaluation {
+    const visibleConvs = this.graph.conversations.filter((c) => this.isVisible(c));
+    const visibleFeats = this.graph.features.filter((f) => this.isVisible(f));
+    return evaluateGuardrails({
+      conversations: visibleConvs,
+      features: visibleFeats,
+      meta: this.meta,
+      day: this.day,
+      maxDay: Math.max(1, this.graph.maxDay),
+      projectName: this.config.projectName,
+      getEffectiveStatus: (c) => this.getEffectiveStatus(c),
+      getEffectiveRole: (c) => this.getEffectiveRole(c),
+      isDead: (c) => this.isDead(c),
+      snoozedKeys: this.getSnoozedKeys(),
+    });
+  }
+
+  public getGuardrailForEntity(entity: MapEntity): GuardrailInsight | null {
+    if (!this.showGuardrails) return null;
+    const evalRes = this.getGuardrails();
+    if (evalRes.insights.length === 0) return null;
+
+    if (isConversationEntity(entity)) {
+      for (const insight of evalRes.insights) {
+        if (insight.affectedConvIds.includes(entity.id)) {
+          return insight;
+        }
+      }
+      return null;
+    }
+
+    const memberIds = new Set(this.getMembers(entity.id).map((m) => m.id));
+    const memberFiles = new Set(
+      this.getMembers(entity.id).flatMap((m) => m.filesTouched),
+    );
+    for (const insight of evalRes.insights) {
+      if (insight.affectedConvIds.some((id) => memberIds.has(id))) {
+        return insight;
+      }
+      if (
+        insight.lens === 'collisions' &&
+        [...evalRes.refactorHotspots.keys()].some((f) => memberFiles.has(f))
+      ) {
+        return insight;
+      }
+    }
+    return null;
+  }
+
+  public getScopeBalance(): ScopeBalance {
+    const visibleFeats = this.graph.features.filter((f) => this.isVisible(f));
+    const visibleConvs = this.graph.conversations.filter((c) => this.isVisible(c));
+    return computeScopeBalance(visibleFeats, visibleConvs, (c) =>
+      this.getEffectiveRole(c),
+    );
+  }
+
+  public setFeatureOriginalScope(featureId: string, originalScope: boolean): FeatureEntity | null {
+    const f = this.getFeature(featureId);
+    if (!f) return null;
+    f.originalScope = originalScope;
+    this.emit('data');
+    return f;
+  }
+
+  public getAttentionSummary(): AttentionSummary {
+    const evalRes = this.getGuardrails();
+    const collisionConvIds = new Set(evalRes.byLens.collisions?.affectedConvIds ?? []);
+    return {
+      collisionFiles: evalRes.collisionFiles,
+      collisionConvIds,
+      stalledConvIds: evalRes.stalledConvIds,
+    };
+  }
+
+  public isEntityInActiveLens(entity: MapEntity): boolean {
+    if (!this.activeLens) return true;
+    const insight = this.getGuardrails().byLens[this.activeLens];
+    if (!insight) return true;
+    const targetSet = new Set(insight.affectedConvIds);
+    if (isConversationEntity(entity)) {
+      return targetSet.has(entity.id);
+    }
+    return this.getMembers(entity.id).some((m) => targetSet.has(m.id));
+  }
+
   public getCurrentConversation(): ConversationEntity | undefined {
     if (this.day !== this.graph.maxDay) return undefined;
     return this.graph.conversations.find(
@@ -280,8 +499,8 @@ export class ProjectMindStore {
     }
     if (
       snap.earlySummary &&
-      snap.id === 'idea' &&
-      this.day < 21
+      snap.promotedDay !== undefined &&
+      this.day < snap.promotedDay
     ) {
       return snap.earlySummary;
     }
@@ -336,6 +555,7 @@ export class ProjectMindStore {
     dormant: number;
     ghost: number;
     killed: number;
+    subagents: number;
   } {
     const fs = this.graph.features.filter((f) => this.isVisible(f));
     const ns = this.graph.conversations.filter((c) => this.isVisible(c));
@@ -346,6 +566,9 @@ export class ProjectMindStore {
     });
     const countState = (s: EffectiveStatus) =>
       this.graph.conversations.filter((c) => this.getEffectiveStatus(c) === s).length;
+    const subagents = this.graph.conversations.filter(
+      (c) => c.isSubagent === true && this.getEffectiveStatus(c) !== 'hidden',
+    ).length;
 
     return {
       features: fs.length,
@@ -354,6 +577,7 @@ export class ProjectMindStore {
       dormant: countState('dormant'),
       ghost: countState('ghost'),
       killed: countState('killed'),
+      subagents,
     };
   }
 
@@ -373,6 +597,22 @@ export class ProjectMindStore {
     }
     this.mode = mode;
     this.emit('mode');
+  }
+
+  public setTheme(theme: MapTheme, explicit = true): void {
+    if (explicit) {
+      this.hasExplicitTheme = true;
+      writeStoredTheme(theme);
+    }
+    if (this.theme === theme) return;
+    this.theme = theme;
+    this.hoveredId = null;
+    this.emit('theme');
+  }
+
+  public applyHostTheme(hostTheme: 'light' | 'dark'): void {
+    if (this.hasExplicitTheme) return;
+    this.setTheme(hostTheme === 'light' ? 'alpine' : 'midnight', false);
   }
 
   public setDay(day: number): void {
@@ -407,6 +647,27 @@ export class ProjectMindStore {
     if (this.selectedId) {
       const ent = this.getEntity(this.selectedId);
       if (!ent || !this.isVisible(ent)) this.selectedId = null;
+    }
+    this.emit('filter');
+  }
+
+  public setShowSubagents(show: boolean): void {
+    if (this.showSubagents === show) return;
+    this.showSubagents = show;
+    this.hoveredId = null;
+    if (this.selectedId) {
+      const ent = this.getEntity(this.selectedId);
+      if (!ent || !this.isVisible(ent)) this.selectedId = null;
+    }
+    this.emit('filter');
+  }
+
+  public setShowGuardrails(show: boolean): void {
+    writeGuardrailsEnabled(show);
+    if (this.showGuardrails === show) return;
+    this.showGuardrails = show;
+    if (!show && this.activeLens !== null) {
+      this.activeLens = null;
     }
     this.emit('filter');
   }
@@ -466,6 +727,26 @@ export class ProjectMindStore {
     const next = this.highlightedFile === filePath ? null : filePath;
     if (this.highlightedFile === next) return;
     this.highlightedFile = next;
+    if (next !== null) {
+      this.activeLens = null;
+    }
+    this.emit('filter');
+  }
+
+  public setActiveLens(lens: AttentionLens | null): void {
+    if (lens !== null && !this.showGuardrails) return;
+    const next = lens !== null && this.activeLens === lens ? null : lens;
+    if (this.activeLens === next && (next === null || this.highlightedFile === null)) {
+      return;
+    }
+    this.activeLens = next;
+    if (next !== null) {
+      this.highlightedFile = null;
+      if (next === 'stalled' && !this.showGraves) {
+        this.showGraves = true;
+      }
+    }
+    this.hoveredId = null;
     this.emit('filter');
   }
 
@@ -521,17 +802,21 @@ export class ProjectMindStore {
     let bestScore = -1;
     let bestPoint: Vec3Tuple = [pos[0] + 95, pos[1] + 24, pos[2] + 14];
 
+    const existingOthers = this.graph.conversations;
     for (const r of [92, 130, 175, 235]) {
       for (let i = 0; i < 16; i++) {
         const theta = (i * Math.PI) / 8;
         const x = pos[0] + r * Math.cos(theta);
         const y = pos[1] + 0.67 * r * Math.sin(theta);
         if (x < 55 || x > 1130 || y < 55 || y > 505) continue;
-        const nearest = Math.min(
-          ...this.graph.conversations.map((c) =>
-            Math.hypot(x - c.position[0], (y - c.position[1]) * 1.5),
-          ),
-        );
+        const nearest =
+          existingOthers.length > 0
+            ? Math.min(
+                ...existingOthers.map((c) =>
+                  Math.hypot(x - c.position[0], (y - c.position[1]) * 1.5),
+                ),
+              )
+            : 100;
         const score = Math.min(100, nearest) - 0.21 * r;
         if (score > bestScore) {
           bestScore = score;

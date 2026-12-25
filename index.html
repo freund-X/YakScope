@@ -429,12 +429,6 @@
           </button>
         </div>
 
-        <div class="group" id="modes" role="group" aria-label="Map granularity">
-          <button type="button" data-mode="hybrid" class="on"><i data-icon="layers"></i>Hybrid</button>
-          <button type="button" data-mode="conversations" title="Conversations only"><i data-icon="chat"></i>Conversations</button>
-          <button type="button" data-mode="features" title="Features only"><i data-icon="box"></i>Features</button>
-        </div>
-
         <div class="toolrow">
           <button
             id="chat-split-btn"
@@ -448,22 +442,31 @@
           </button>
           <span class="divider chat-split-divider" aria-hidden="true"></span>
           <button
-            id="graves"
+            id="theme-trigger"
             type="button"
-            class="toggle"
-            role="switch"
-            aria-checked="true"
-            aria-label="Graveyard"
-            title="Show killed and auto-ghosted conversations"
+            class="icon theme-trigger"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            title="Map style"
+            aria-label="Change map style"
           >
-            <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 21V10a7 7 0 0114 0v11l-4-3-3 3-3-3zM10 10v1m4-1v1" />
-            </svg>
-            Graveyard<span class="switch" aria-hidden="true"></span>
+            <i data-icon="theme"></i>
           </button>
-          <span class="divider" aria-hidden="true"></span>
-          <button class="icon" type="button" id="tune" title="Auto-decay settings" aria-label="Auto-decay settings">
+          <button
+            id="mode-trigger"
+            type="button"
+            class="mode-trigger"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            title="View mode: Hybrid"
+            aria-label="Change view mode"
+          >
+            <span id="mode-trigger-icon"><i data-icon="layers"></i></span>
+            <i data-icon="down" class="mode-caret"></i>
+          </button>
+          <button class="icon tune-btn" type="button" id="tune" title="Display &amp; decay settings" aria-label="Display &amp; decay settings">
             <i data-icon="tune"></i>
+            <span id="tune-badge" class="tune-badge" hidden></span>
           </button>
           <button class="icon" type="button" id="help" title="Map guide" aria-label="Map guide">
             <i data-icon="help"></i>
@@ -480,6 +483,8 @@
         <div class="hud">
           <div class="hud-left">
             <div class="stats" id="stats"></div>
+            <div id="attention-strip" class="attention-strip" role="group" aria-label="Guardrails" hidden></div>
+            <div id="lens-card" class="lens-card" role="region" aria-label="Guardrail suggestion" hidden></div>
             <button type="button" id="file-filter-pill" class="file-filter-pill" hidden title="Clear file highlight">
               <span class="file-dot" aria-hidden="true"></span>
               <code id="file-filter-name"></code>
@@ -529,6 +534,8 @@
           </select>
         </div>
 
+        <div id="hover-card" class="hover-card" hidden aria-hidden="true"></div>
+
         <aside id="drawer" aria-label="Inspector" aria-hidden="true" data-lenis-prevent>
           <div class="between">
             <span id="kind" class="eyebrow"></span>
@@ -541,7 +548,93 @@
         </aside>
       </main>
 
-      <section id="decay" class="pop" hidden aria-label="Auto-decay settings" data-lenis-prevent>
+      <section id="modes" class="pop mode-pop" hidden role="menu" aria-label="Map view mode" data-lenis-prevent>
+        <h3>View mode</h3>
+        <button type="button" class="mode-option on" data-mode="hybrid" role="menuitemradio" aria-checked="true">
+          <i data-icon="layers"></i>
+          <span><strong>Hybrid</strong><small>Stations inside feature platforms</small></span>
+        </button>
+        <button type="button" class="mode-option" data-mode="conversations" role="menuitemradio" aria-checked="false">
+          <i data-icon="chat"></i>
+          <span><strong>Conversations</strong><small>Individual session stations only</small></span>
+        </button>
+        <button type="button" class="mode-option" data-mode="features" role="menuitemradio" aria-checked="false">
+          <i data-icon="box"></i>
+          <span><strong>Features</strong><small>High-level feature platforms</small></span>
+        </button>
+      </section>
+
+      <section id="themes" class="pop theme-pop" hidden role="menu" aria-label="Map style" data-lenis-prevent>
+        <h3>Map style</h3>
+        <button type="button" class="mode-option theme-option" data-theme="midnight" role="menuitemradio" aria-checked="false">
+          <span><strong>Midnight</strong><small>Dark 3D architectural</small></span>
+        </button>
+        <button type="button" class="mode-option theme-option" data-theme="alpine" role="menuitemradio" aria-checked="false">
+          <span><strong>Alpine Topo</strong><small>Daylight 3D topo map</small></span>
+        </button>
+        <button type="button" class="mode-option theme-option" data-theme="transit" role="menuitemradio" aria-checked="false">
+          <span><strong>Pocket Transit</strong><small>Flat 2D metro diagram</small></span>
+        </button>
+      </section>
+
+      <div id="theme-coach" class="theme-coach" role="status" hidden>
+        <span class="theme-coach-caret" aria-hidden="true"></span>
+        <span class="theme-coach-text">Switch map style here · Midnight, Alpine Topo, or 2D Transit</span>
+        <button type="button" id="theme-coach-close" class="theme-coach-close" aria-label="Dismiss tip">&times;</button>
+      </div>
+
+      <section id="decay" class="pop" hidden aria-label="Display and auto-decay settings" data-lenis-prevent>
+        <h3>Visibility</h3>
+        <div class="pop-toggles">
+          <button
+            id="graves"
+            type="button"
+            class="toggle"
+            role="switch"
+            aria-checked="true"
+            aria-label="Graveyard"
+            title="Show killed and auto-ghosted conversations"
+          >
+            <span class="toggle-label">
+              <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 21V10a7 7 0 0114 0v11l-4-3-3 3-3-3zM10 10v1m4-1v1" />
+              </svg>
+              Graveyard
+            </span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+          <button
+            id="subagents"
+            type="button"
+            class="toggle"
+            role="switch"
+            aria-checked="false"
+            aria-label="Subagents"
+            title="Show internal helper subagent sessions"
+            hidden
+          >
+            <span class="toggle-label">Subagents <em id="subagent-count" class="toggle-count"></em></span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+          <button
+            id="guardrails-toggle"
+            type="button"
+            class="toggle"
+            role="switch"
+            aria-checked="true"
+            aria-label="Guardrails"
+            title="Show quiet hygiene hints for branches, collisions, and sprawling chats"
+          >
+            <span class="toggle-label">
+              <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" />
+              </svg>
+              Guardrails
+            </span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+        </div>
+        <hr class="pop-divider" />
         <div class="between">
           <h3>Auto-decay</h3>
           <button class="small" type="button" id="resetDecay">Reset</button>
@@ -552,6 +645,7 @@
         <label for="fade">Auto-ghost after <output id="faded"></output></label>
         <input id="fade" type="range" min="2" max="28" value="14" />
         <p id="decayCount"></p>
+        <button type="button" class="small reset-snoozes-btn" id="resetSnoozes" hidden>Restore snoozed tips</button>
       </section>
 
       <section class="pop" id="browse" hidden aria-label="Browse features" data-lenis-prevent></section>

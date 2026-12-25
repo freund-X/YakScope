@@ -1,6 +1,6 @@
 # YakScope — Brand Kit Assessment
 
-*Assessed on 2026-12-25 from the unpacked [`brand/`](file:///c:/TasusBuilds/YakScope/brand) kit (`YakScope-Brand.zip`). Includes visual inspection of all three scene PNGs at high resolution, SVG source inspection, palette audit, font license verification, and fit analysis against the Phase 0 codebase.*
+*Assessed on 2026-12-25 from the unpacked [`brand/`](../brand/) kit (`YakScope-Brand.zip`). Includes visual inspection of all three scene PNGs at high resolution, SVG source inspection, palette audit, font license verification, and fit analysis against the Phase 0 codebase.*
 
 ---
 
@@ -31,7 +31,7 @@ The name, mascot, three-act visual story, palette polarity, and self-hosted OFL 
 
 ## 2. Color System & Explorer Compatibility
 
-Tokens from [`brand/palette.json`](file:///c:/TasusBuilds/YakScope/brand/palette.json):
+Tokens from [`brand/palette.json`](../brand/palette.json):
 
 | Token | Hex | Brand Role | Phase 0 Compatibility |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ The brand guide rightly says: *"On the map, reserve gold, cyan, violet, emerald,
 
 ## 3. Logo Marks & Technical SVG Inspection
 
-Inspected files in [`brand/marks/`](file:///c:/TasusBuilds/YakScope/brand/marks):
+Inspected files in [`brand/marks/`](../brand/marks/):
 
 - **`yak.svg`** (`835 B`, `viewBox="0 0 84 70"`): Crisp, geometric, instantly readable silhouette down to favicon scale.
 - **`YakScope-ink.svg`** (`50,476 B`, `424×88`): Wordmark + yak head for light backgrounds.
@@ -73,7 +73,7 @@ Inspected files in [`brand/marks/`](file:///c:/TasusBuilds/YakScope/brand/marks)
 
 ## 4. Typography & Licensing
 
-Files in [`brand/type/`](file:///c:/TasusBuilds/YakScope/brand/type):
+Files in [`brand/type/`](../brand/type/):
 
 - **`dmsans.woff2`** (`36,932 B`): Variable weight `100–1000`, **SIL Open Font License 1.1** (`dmsans-LICENSE.txt`).
 - **`mono.woff2`** (`16,520 B`): Space Mono Regular `400`, **SIL Open Font License 1.1** (`mono-LICENSE.txt`).
@@ -86,13 +86,13 @@ Files in [`brand/type/`](file:///c:/TasusBuilds/YakScope/brand/type):
 
 ## 5. Three-Act Scene Artwork Review
 
-All three scenes in [`brand/scenes/`](file:///c:/TasusBuilds/YakScope/brand/scenes) are `1672×941` (`16:9` aspect), totaling **~6.78 MB** uncompressed PNGs.
+All three scenes in [`brand/scenes/`](../brand/scenes/) are `1672×941` (`16:9` aspect), totaling **~6.78 MB** uncompressed PNGs.
 
 | Scene | Size | Composition & Mood | Visual Inspection Notes |
 | --- | --- | --- | --- |
-| [`hero.png`](file:///c:/TasusBuilds/YakScope/brand/scenes/hero.png) | `2.32 MB` | **Daylight Meadow** — yak on right ~58%, open Alpine sky on left ~42% | Shaggy brown yak, translucent violet glasses, deadpan tired expression, purple enamel mug, open laptop with **4 crisp stickers** (purple pixel invader, smiley, `>_` terminal, flame). Left sky gives clean, high-contrast copy space for `#171329` Ink headlines. **Minor:** right horn tip sits close (~2%) to the top frame edge. |
-| [`night.png`](file:///c:/TasusBuilds/YakScope/brand/scenes/night.png) | `2.30 MB` | **Midnight Tangle** — mirrored! Yak on left ~48%, deep starry sky on right ~52% | Remarkable character & sticker continuity! Horns and coat wrapped in violet yarn, yellow sticky notes stuck to fur, glowing brass lantern, **towering stack of 6 stained mugs** (+2 on ground), cool violet screen glow. Right starry sky bridges seamlessly into `#090C15` Midnight UI and the 3D Explorer. **Minor:** left horn tip sits ~2% from the top edge; yarn ball touches bottom-left edge. |
-| [`shaved.png`](file:///c:/TasusBuilds/YakScope/brand/scenes/shaved.png) | `2.15 MB` | **After the Haircut** — yak back on right ~58%, open Alpine sky on left ~42% | Exact same meadow, ridge, purple mug, laptop, and stickers as `hero.png`, now cleanly shaved with piles of shorn fur around its hooves, tiny head tuft, wide startled eyes, and blushing cheeks. Instant visual punchline that works even at small sizes. **Minor:** top tip of the right horn clips right at the top frame edge (`y = 0`). |
+| [`hero.png`](../brand/scenes/hero.png) | `2.32 MB` | **Daylight Meadow** — yak on right ~58%, open Alpine sky on left ~42% | Shaggy brown yak, translucent violet glasses, deadpan tired expression, purple enamel mug, open laptop with **4 crisp stickers** (purple pixel invader, smiley, `>_` terminal, flame). Left sky gives clean, high-contrast copy space for `#171329` Ink headlines. **Minor:** right horn tip sits close (~2%) to the top frame edge. |
+| [`night.png`](../brand/scenes/night.png) | `2.30 MB` | **Midnight Tangle** — mirrored! Yak on left ~48%, deep starry sky on right ~52% | Remarkable character & sticker continuity! Horns and coat wrapped in violet yarn, yellow sticky notes stuck to fur, glowing brass lantern, **towering stack of 6 stained mugs** (+2 on ground), cool violet screen glow. Right starry sky bridges seamlessly into `#090C15` Midnight UI and the 3D Explorer. **Minor:** left horn tip sits ~2% from the top edge; yarn ball touches bottom-left edge. |
+| [`shaved.png`](../brand/scenes/shaved.png) | `2.15 MB` | **After the Haircut** — yak back on right ~58%, open Alpine sky on left ~42% | Exact same meadow, ridge, purple mug, laptop, and stickers as `hero.png`, now cleanly shaved with piles of shorn fur around its hooves, tiny head tuft, wide startled eyes, and blushing cheeks. Instant visual punchline that works even at small sizes. **Minor:** top tip of the right horn clips right at the top frame edge (`y = 0`). |
 
 ### Craft & Responsive Notes
 - **Strongest asset in the kit:** The character, lighting, glasses, mug, and 4 laptop stickers stay **uncannily consistent** across all three renders — it feels like a genuine animated film sequence rather than three disconnected AI images.
@@ -103,7 +103,7 @@ All three scenes in [`brand/scenes/`](file:///c:/TasusBuilds/YakScope/brand/scen
 
 ## 6. Voice, Copy & Product-Honesty Guardrails
 
-From [`brand/START-HERE.html`](file:///c:/TasusBuilds/YakScope/brand/START-HERE.html):
+From [`brand/START-HERE.html`](../brand/START-HERE.html):
 - **Two-tier voice rule:** *"Let the yak take the joke. Use plain, specific language for every action that changes work."*
   - Playful / landing layer: *Shave the yak*, *Undo haircut*, *Frequently shaved questions*, *"You came to ship. You stayed to shave 17 yaks."*
   - Product / action layer: *Show shared files*, *Attach context to chat*, *Revive branch* (never cute labels on destructive or state-changing buttons).

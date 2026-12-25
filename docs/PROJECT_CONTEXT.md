@@ -1,6 +1,6 @@
 # YakScope — Project Context & Architecture Record
 
-*Migrated from conversation [3D Project Mind Map Brainstorm](conversation://640bb201-b25b-42ce-9e6b-f9040fdaf415) (`640bb201-b25b-42ce-9e6b-f9040fdaf415`) on 2026-12-25. Original scratch backup remains untouched at `C:\Users\tarun\.gemini\antigravity\scratch\project-mind`.*
+*Migrated from the initial Phase 0 brainstorm and prototype on 2026-12-25.*
 
 ---
 
@@ -76,10 +76,11 @@ Planned packaging for **Phase 1**:
 | Phase | Status | Scope |
 | --- | --- | --- |
 | **Phase 0** — Visual Prototype | **Complete** *(migrated verbatim)* | Standalone dual-view single-file bundle (`dist/index.html`, `488.58 kB` / `211.73 kB` gzipped): 4-section landing page + dark 3D Explorer modeling 28 days of sample project *PulsePay* (5 features, 18 conversations, 27 links). Verified in browser with 0 console errors across desktop (`1440×900`) and mobile (`390×844`). |
-| **Admin / Migration** | **Complete** *(current state)* | Moved prototype & context to `c:\TasusBuilds\YakScope\`, unpacked `brand/`, completed brand assessment. Zero code edits made. |
+| **Admin / Migration** | **Complete** *(current state)* | Moved prototype & context to the YakScope repository, unpacked `brand/`, completed brand assessment. Zero code edits made. |
 | **Phase 0.5** — YakScope Brand & Code Pass | **Complete** *(current state)* | Renamed `.yakstack/` → `.yakscope/`, updated all `Yakstack` references to `YakScope`, integrated official `brand/` palette (`#171329`, `#662BDF`, `#BBA2FF`, `#ACD7FF`, `#090C15`, `#FAF9FF`), self-hosted OFL `DM Sans` + `Space Mono`, standalone dark/light yak marks, 3 optimized scenes, interactive yak-shaving hero + `LIVE SCOPE` telemetry card + ticker, and plain action labels. |
-| **Phase 1** — Antigravity MCP App Plugin | **Next** | Wrap `dist/index.html` into an Antigravity MCP App with real `ConversationService` + Git ingestion and `updateModelContext` context pills. |
-| **Phase 2** — Living Brain & Multi-Platform | Planned | Lifecycle `hooks.json` (`SessionStart` / `PostToolUse` / `Stop`), lazy semantic intent/edge classification, plus adapters for Claude Code and Codex. |
+| **Phase 1A** — Antigravity MCP App Plugin MVP | **Complete** | Dual Vite build (`dist/index.html` landing/demo + lean `dist/app/app.html`), shared `src/core/` auto-layout & non-destructive reconciler, TypeScript MCP server (`server/`), real-time lifecycle hooks (`hooks/record.ts`), `@modelcontextprotocol/ext-apps` bridge (`updateModelContext`, `callServerTool`, `toggle-aux-pane`), repo-tracked `.yakscope/` storage with `${PLUGIN_DATA}` fallback, and local plugin installed at `~/.gemini/config/plugins/yakscope/`. |
+| **Phase 1B** — Live Ingestion & Transcript Backfill | **Complete** *(current state)* | Separated *Daytrip* sample to `src/sample/`; synthesized live stations from hook telemetry alone; added retroactive Antigravity `transcript.jsonl` scanner (`server/transcripts.ts`); added opportunistic throttled `ConversationService` cache in `hooks/record.ts`; excluded `.yakscope/graph.json`/`.yakscope/config.json` from collision tracking; added Inspector feature-group selector & single-day timeline polish. |
+| **Phase 2** — Living Brain & Multi-Platform | Planned | Lazy semantic intent/edge classification, plus adapters for Claude Code and Codex. |
 
 ---
 
@@ -87,17 +88,17 @@ Planned packaging for **Phase 1**:
 
 When ready to begin code changes in **Phase 0.5**, update the following files:
 
-- [ ] **Directory & Data Store:** Rename `.yakstack/` → `.yakscope/`.
-  - [ ] `.yakscope/config.json` — set `"tool": "YakScope"`.
-  - [ ] `.yakscope/graph.json` — verify schema metadata & sample-project flagging for *PulsePay*.
-- [ ] **Build & Config:**
-  - [ ] `package.json` — `"name": "yakscope"` (and update `package-lock.json` via `npm install`).
-  - [ ] `tsconfig.json` — change `"include": ["src", ".yakstack"]` → `["src", ".yakscope"]`.
-- [ ] **Application State & UI:**
-  - [ ] `src/state.ts` — update imports from `../.yakstack/` → `../.yakscope/`; update MCP payload (`tool: 'YakScope'`, `schema: '.yakscope/graph.json'`).
-  - [ ] `src/ui.ts` — update all `.yakstack/graph.json` strings and review action labels against brand guide (*plain, specific language*).
-- [ ] **Brand Visuals, Typography & Assets:**
-  - [ ] `index.html` — replace title, Google Fonts links (switch to self-hosted `brand/type/` `.woff2` fonts), navbar/footer copy, and SVG wordmarks/favicons.
-  - [ ] `src/landing.ts` & `src/landing.css` — integrate `hero`, `night`, and `shaved` optimized scenes (replacing `src/assets/hero-yak.jpg`), apply `DM Sans` + `Space Mono`, apply `YakScope` palette (`#171329`, `#662BDF`, `#BBA2FF`, `#ACD7FF`, `#090C15`, `#FAF9FF`), update hover-inflate wordmark to `YakScope`, and add explicit *sample project* / *planned integrations* notes.
-  - [ ] `src/styles.css` & `src/scene.ts` — align Explorer background `#090c13` → `#090C15` (`Midnight`), switch fonts to self-hosted `DM Sans` / `Space Mono`, and check contrast of brand violet vs. map `spike` node violet (see `docs/BRAND_ASSESSMENT.md`).
-- [ ] **Cleanup:** Remove obsolete `src/assets/hero-yak.jpg` once replaced by the official brand scenes; run `npm install && npm run build` and repeat browser visual QA at `1440×900`, `540×820`, and `390×844`.
+- [x] **Directory & Data Store:** Rename `.yakstack/` → `.yakscope/`.
+  - [x] `.yakscope/config.json` — set `"tool": "YakScope"`.
+  - [x] `.yakscope/graph.json` — verify schema metadata & sample-project flagging for *Daytrip*.
+- [x] **Build & Config:**
+  - [x] `package.json` — `"name": "yakscope"` (and update `package-lock.json` via `npm install`).
+  - [x] `tsconfig.json` — change `"include": ["src", ".yakstack"]` → `["src", ".yakscope"]`.
+- [x] **Application State & UI:**
+  - [x] `src/state.ts` — update imports from `../.yakstack/` → `../.yakscope/`; update MCP payload (`tool: 'YakScope'`, `schema: '.yakscope/graph.json'`).
+  - [x] `src/ui.ts` — update all `.yakstack/graph.json` strings and review action labels against brand guide (*plain, specific language*).
+- [x] **Brand Visuals, Typography & Assets:**
+  - [x] `index.html` — replace title, Google Fonts links (switch to self-hosted `brand/type/` `.woff2` fonts), navbar/footer copy, and SVG wordmarks/favicons.
+  - [x] `src/landing.ts` & `src/landing.css` — integrate `hero`, `night`, and `shaved` optimized scenes (replacing `src/assets/hero-yak.jpg`), apply `DM Sans` + `Space Mono`, apply `YakScope` palette (`#171329`, `#662BDF`, `#BBA2FF`, `#ACD7FF`, `#090C15`, `#FAF9FF`), update hover-inflate wordmark to `YakScope`, and add explicit *sample project* notes.
+  - [x] `src/styles.css` & `src/scene.ts` — align Explorer background `#090c13` → `#090C15` (`Midnight`), switch fonts to self-hosted `DM Sans` / `Space Mono`.
+- [x] **Cleanup:** Removed obsolete `src/assets/hero-yak.jpg` and verified dual build (`dist/index.html` + `dist/app/app.html`).

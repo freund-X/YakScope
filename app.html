@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>YakScope</title>
+    <style>
+      /* Zero flash guard matching host polarity */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #090c15;
+        color: #f3f1ff;
+      }
+      @media (prefers-color-scheme: light) {
+        html,
+        body {
+          background: #faf9ff;
+          color: #171329;
+        }
+      }
+      html[data-map-theme='midnight'],
+      html[data-map-theme='midnight'] body {
+        background: #090c15;
+        color: #f3f1ff;
+      }
+      html[data-map-theme='alpine'],
+      html[data-map-theme='alpine'] body {
+        background: #faf9ff;
+        color: #171329;
+      }
+      html[data-map-theme='transit'],
+      html[data-map-theme='transit'] body {
+        background: #f7f6f1;
+        color: #171329;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="explorer-view">
+      <div class="explorer-stage">
+        <header>
+          <div class="row">
+            <button id="explorer-home-btn" type="button" class="brand row" title="YakScope">
+              <img id="explorer-yak-mark" class="brand-mark" alt="" width="28" height="28" />
+              YakScope
+            </button>
+            <span class="slash" aria-hidden="true">/</span>
+            <button id="project" type="button" title="Browse workspace features">
+              <span id="project-label">Workspace</span>
+              <span class="sample-chip">Sample</span>
+              <i data-icon="down"></i>
+            </button>
+          </div>
+
+          <div class="toolrow">
+            <button
+              id="theme-trigger"
+              type="button"
+              class="icon theme-trigger"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              title="Map style"
+              aria-label="Change map style"
+            >
+              <i data-icon="theme"></i>
+            </button>
+            <button
+              id="mode-trigger"
+              type="button"
+              class="mode-trigger"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              title="View mode: Hybrid"
+              aria-label="Change view mode"
+            >
+              <span id="mode-trigger-icon"><i data-icon="layers"></i></span>
+              <i data-icon="down" class="mode-caret"></i>
+            </button>
+            <button
+              id="sync-btn"
+              type="button"
+              class="icon sync-btn"
+              title="Sync workspace & git state"
+              aria-label="Sync workspace"
+            >
+              <i data-icon="sync"></i>
+            </button>
+            <button class="icon tune-btn" type="button" id="tune" title="Display &amp; decay settings" aria-label="Display &amp; decay settings">
+              <i data-icon="tune"></i>
+              <span id="tune-badge" class="tune-badge" hidden></span>
+            </button>
+            <button class="icon" type="button" id="help" title="Map guide" aria-label="Map guide">
+              <i data-icon="help"></i>
+            </button>
+          </div>
+        </header>
+
+        <main>
+          <canvas
+            id="map"
+            aria-label="YakScope 3D transit map. Drag to orbit, scroll to zoom, or press slash to search."
+          ></canvas>
+
+          <div id="app-loading" hidden>Loading YakScope…</div>
+
+          <div class="hud">
+            <div class="hud-left">
+              <div class="stats" id="stats"></div>
+              <div id="attention-strip" class="attention-strip" role="group" aria-label="Guardrails" hidden></div>
+              <div id="lens-card" class="lens-card" role="region" aria-label="Guardrail suggestion" hidden></div>
+              <button type="button" id="file-filter-pill" class="file-filter-pill" hidden title="Clear file highlight">
+                <span class="file-dot" aria-hidden="true"></span>
+                <code id="file-filter-name"></code>
+                <i data-icon="close"></i>
+              </button>
+            </div>
+            <button id="search" type="button" aria-label="Search conversations and files">
+              <i data-icon="search"></i><span>Search map</span><kbd>/</kbd>
+            </button>
+          </div>
+
+          <div id="nav" class="group" aria-label="Camera controls">
+            <button id="locate" type="button" title="Go to current conversation" aria-label="Locate current conversation">
+              <i data-icon="locate"></i>
+            </button>
+            <button id="fit" type="button" title="Reset view (F)" aria-label="Reset view">
+              <i data-icon="fit"></i>
+            </button>
+            <hr />
+            <button id="plus" type="button" title="Zoom in" aria-label="Zoom in">
+              <i data-icon="plus"></i>
+            </button>
+            <button id="minus" type="button" title="Zoom out" aria-label="Zoom out">
+              <i data-icon="minus"></i>
+            </button>
+          </div>
+
+          <div id="base">
+            <div class="legend" id="legend" role="group" aria-label="Filter by node role"></div>
+            <div class="hints row">
+              <i data-icon="orbit"></i>Drag to orbit<i>·</i><i data-icon="mouse"></i>Scroll to zoom
+            </div>
+          </div>
+
+          <div id="timeline" aria-label="Project timeline scrubber">
+            <button id="play" type="button" aria-label="Play timeline"></button>
+            <div id="daytext"></div>
+            <div id="scrub">
+              <div id="ticks"></div>
+              <input id="day" type="range" min="1" max="28" value="28" aria-label="Project day" />
+            </div>
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </div>
+
+          <div id="hover-card" class="hover-card" hidden aria-hidden="true"></div>
+
+          <aside id="drawer" aria-label="Inspector" aria-hidden="true">
+            <div class="between">
+              <span id="kind" class="eyebrow"></span>
+              <button class="icon" type="button" id="close" title="Close (Esc)" aria-label="Close inspector">
+                <i data-icon="close"></i>
+              </button>
+            </div>
+            <div id="detail"></div>
+            <div id="actions"></div>
+          </aside>
+        </main>
+
+        <section id="modes" class="pop mode-pop" hidden role="menu" aria-label="Map view mode">
+          <h3>View mode</h3>
+          <button type="button" class="mode-option on" data-mode="hybrid" role="menuitemradio" aria-checked="true">
+            <i data-icon="layers"></i>
+            <span><strong>Hybrid</strong><small>Stations inside feature platforms</small></span>
+          </button>
+          <button type="button" class="mode-option" data-mode="conversations" role="menuitemradio" aria-checked="false">
+            <i data-icon="chat"></i>
+            <span><strong>Conversations</strong><small>Individual session stations only</small></span>
+          </button>
+          <button type="button" class="mode-option" data-mode="features" role="menuitemradio" aria-checked="false">
+            <i data-icon="box"></i>
+            <span><strong>Features</strong><small>High-level feature platforms</small></span>
+          </button>
+        </section>
+
+        <section id="themes" class="pop theme-pop" hidden role="menu" aria-label="Map style">
+          <h3>Map style</h3>
+          <button type="button" class="mode-option theme-option" data-theme="midnight" role="menuitemradio" aria-checked="false">
+            <span><strong>Midnight</strong><small>Dark 3D architectural</small></span>
+          </button>
+          <button type="button" class="mode-option theme-option" data-theme="alpine" role="menuitemradio" aria-checked="false">
+            <span><strong>Alpine Topo</strong><small>Daylight 3D topo map</small></span>
+          </button>
+          <button type="button" class="mode-option theme-option" data-theme="transit" role="menuitemradio" aria-checked="false">
+            <span><strong>Pocket Transit</strong><small>Flat 2D metro diagram</small></span>
+          </button>
+        </section>
+
+        <div id="theme-coach" class="theme-coach" role="status" hidden>
+          <span class="theme-coach-caret" aria-hidden="true"></span>
+          <span class="theme-coach-text">Switch map style here · Midnight, Alpine Topo, or 2D Transit</span>
+          <button type="button" id="theme-coach-close" class="theme-coach-close" aria-label="Dismiss tip">&times;</button>
+        </div>
+
+        <section id="decay" class="pop" hidden aria-label="Display and auto-decay settings">
+          <h3>Visibility</h3>
+          <div class="pop-toggles">
+            <button
+              id="graves"
+              type="button"
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="Graveyard"
+              title="Show killed and auto-ghosted conversations"
+            >
+              <span class="toggle-label">
+                <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 21V10a7 7 0 0114 0v11l-4-3-3 3-3-3zM10 10v1m4-1v1" />
+                </svg>
+                Graveyard
+              </span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+            <button
+              id="subagents"
+              type="button"
+              class="toggle"
+              role="switch"
+              aria-checked="false"
+              aria-label="Subagents"
+              title="Show internal helper subagent sessions"
+              hidden
+            >
+              <span class="toggle-label">Subagents <em id="subagent-count" class="toggle-count"></em></span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+            <button
+              id="guardrails-toggle"
+              type="button"
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="Guardrails"
+              title="Show quiet hygiene hints for branches, collisions, and sprawling chats"
+            >
+              <span class="toggle-label">
+                <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z" />
+                </svg>
+                Guardrails
+              </span>
+              <span class="switch" aria-hidden="true"></span>
+            </button>
+          </div>
+          <hr class="pop-divider" />
+          <div class="between">
+            <h3>Auto-decay</h3>
+            <button class="small" type="button" id="resetDecay">Reset</button>
+          </div>
+          <p>Only unmerged branches sink in elevation and age with inactivity.</p>
+          <label for="idle">Dormant after <output id="idled"></output></label>
+          <input id="idle" type="range" min="1" max="26" value="6" />
+          <label for="fade">Auto-ghost after <output id="faded"></output></label>
+          <input id="fade" type="range" min="2" max="28" value="14" />
+          <p id="decayCount"></p>
+          <button type="button" class="small reset-snoozes-btn" id="resetSnoozes" hidden>Restore snoozed tips</button>
+        </section>
+
+        <section class="pop" id="browse" hidden aria-label="Browse features"></section>
+        <dialog id="modal"></dialog>
+        <div role="status" aria-live="polite" id="toast" hidden></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/app-main.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
+const isApp = process.env.BUILD_TARGET === 'app';
+
 export default defineConfig({
   plugins: [viteSingleFile()],
   server: {
@@ -12,8 +14,16 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    outDir: 'dist',
+    outDir: isApp ? 'dist/app' : 'dist',
+    emptyOutDir: isApp,
     assetsInlineLimit: 100000000,
     chunkSizeWarningLimit: 1200,
+    ...(isApp
+      ? {
+          rollupOptions: {
+            input: 'app.html',
+          },
+        }
+      : {}),
   },
 });

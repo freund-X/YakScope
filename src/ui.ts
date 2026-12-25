@@ -1,18 +1,53 @@
+import yakInkUrl from './assets/marks/yak-ink.svg';
+import yakTileUrl from './assets/marks/yak-tile.svg';
+import {
+  analyzeSpatialContext,
+  formatDateRange,
+  isSubstantiveCodeFile,
+  type StackLayer,
+} from './core/context';
+import type { GuardrailInsight } from './core/guardrails';
 import { type ArchitecturalTransitScene } from './scene';
-import { type ProjectMindStore } from './state';
+import { type AttentionLens, type ProjectMindStore } from './state';
+import {
+  getAttentionColors,
+  getLayerColors,
+  getRoleColors,
+  getThemeMeta,
+  hasSeenThemeHint,
+  is2DTheme,
+  isLightTheme,
+  markThemeHintSeen,
+  type MapTheme,
+} from './themes';
 import {
   ALL_LEGEND_ROLES,
   EDGE_LABELS,
   LEGEND_SHORT_LABELS,
-  ROLE_COLORS,
   ROLE_LABELS,
   STATUS_LABELS,
   TOOL_LABELS,
   isFeatureEntity,
+  type ConversationEntity,
+  type EffectiveStatus,
   type MapEntity,
   type NodeRole,
   type ViewGranularity,
+  type YakScopeMutation,
 } from './types';
+
+export interface ExplorerAdapter {
+  mode: 'web-demo' | 'mcp-app';
+  canAttachContext?: () => boolean;
+  canOpenFile?: () => boolean;
+  onAttachContext?: (entity: MapEntity, payloadJson: string) => Promise<void> | void;
+  onGuardrailAction?: (insight: GuardrailInsight) => Promise<void> | void;
+  onOpenFile?: (repoRelativePath: string) => Promise<void> | void;
+  onMutate?: (mutation: YakScopeMutation) => Promise<void> | void;
+  onBranch?: (parentId: string, title: string, role: NodeRole) => Promise<void> | void;
+  onSync?: () => Promise<void> | void;
+  onToggleSample?: (useSample: boolean) => Promise<void> | void;
+}
 
 const ICONS: Record<string, string> = {
   down: 'M6 9l6 6 6-6',
@@ -34,6 +69,9 @@ const ICONS: Record<string, string> = {
   pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
   branch: 'M6 3v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 9q0 9-9 9',
   clip: 'M9 13l7-7a2.1 2.1 0 0 1 3 3L9 19a4 4 0 0 1-6-6L14 2m6 12-7 7',
+  sync: 'M21 12a9 9 0 0 1-15.4 6.4L3 16M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M3 21v-5h5',
+  theme: 'M12 3a9 9 0 1 0 0 18 2 2 0 0 0 1.6-3.2 2 2 0 0 1 1.6-3.2H18a3 3 0 0 0 3-3A8.6 8.6 0 0 0 12 3zM7.5 11.5h.01M10.5 7.5h.01M15 8h.01',
+  pan: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
 };
 
 const svg = (name: string): string =>
@@ -48,6 +86,62 @@ const esc = (s: unknown): string =>
 
 const dot = (color: string): string =>
   `<i class="dot" style="color:${color}"></i>`;
+
+const fileBasename = (filePath: string): string => {
+  const norm = filePath.replaceAll('\\', '/').trim();
+  const idx = norm.lastIndexOf('/');
+  return idx >= 0 ? norm.slice(idx + 1) : norm;
+};
+
+const getEntityDateRange = (
+  list: ConversationEntity[],
+): { createdAt?: string; lastTouchedAt?: string } => {
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  let createdAt: string | undefined;
+  let lastTouchedAt: string | undefined;
+  for (const c of list) {
+    if (c.createdAt) {
+      const ms = Date.parse(c.createdAt);
+      if (Number.isFinite(ms) && ms < minMs) {
+        minMs = ms;
+        createdAt = c.createdAt;
+      }
+    }
+    if (c.lastTouchedAt) {
+      const ms = Date.parse(c.lastTouchedAt);
+      if (Number.isFinite(ms) && ms > maxMs) {
+        maxMs = ms;
+        lastTouchedAt = c.lastTouchedAt;
+      }
+    }
+  }
+  return { createdAt, lastTouchedAt };
+};
+
+const GENERIC_AREA_NAMES = new Set([
+  'Root',
+  'Config',
+  'Docs',
+  'Misc',
+  'Other',
+  'Shared',
+  'Utils',
+  'Helpers',
+  'Common',
+  'Types',
+  'Styles',
+  'Assets',
+  'Tests',
+]);
+
+const STATUS_BREAKDOWN_ORDER: Exclude<EffectiveStatus, 'hidden'>[] = [
+  'active',
+  'shipped',
+  'dormant',
+  'ghost',
+  'killed',
+];
 
 type PreviewEnv = 'antigravity' | 'claude-code' | 'codex' | 'ide';
 
@@ -76,12 +170,19 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
 export class ProjectMindUI {
   private store: ProjectMindStore;
   private scene: ArchitecturalTransitScene;
+  private adapter: ExplorerAdapter;
   private unsubscribe: () => void;
   private playTimer: number | null = null;
   private toastTimer: number | null = null;
 
   private statsEl = $('stats');
+  private attentionStripEl = document.getElementById('attention-strip');
+  private lensCardEl = document.getElementById('lens-card');
+  private guardrailsToggleBtn = document.getElementById('guardrails-toggle');
+  private resetSnoozesBtn = document.getElementById('resetSnoozes') as HTMLButtonElement | null;
   private legendEl = $('legend');
+  private subagentsBtn = document.getElementById('subagents');
+  private subagentCountEl = document.getElementById('subagent-count');
   private gravesBtn = $('graves');
   private filePill = $('file-filter-pill');
   private filePillName = $('file-filter-name');
@@ -99,32 +200,55 @@ export class ProjectMindUI {
 
   private browsePop = $('browse');
   private decayPop = $('decay');
+  private modePop = $('modes');
+  private modeTriggerBtn = document.getElementById('mode-trigger') as HTMLButtonElement | null;
+  private modeTriggerIcon = document.getElementById('mode-trigger-icon');
+  private themePop = document.getElementById('themes');
+  private themeTriggerBtn = document.getElementById('theme-trigger') as HTMLButtonElement | null;
+  private themeCoachEl = document.getElementById('theme-coach');
+  private themeCoachCloseBtn = document.getElementById('theme-coach-close');
+  private explorerMarkEl = document.getElementById('explorer-yak-mark') as HTMLImageElement | null;
+  private hintsEl = document.querySelector<HTMLElement>('#base .hints');
+  private coachShowTimer: number | null = null;
+  private coachHideTimer: number | null = null;
+  private timelineEl = $('timeline');
+  private baseEl = $('base');
+  private tuneBadgeEl = document.getElementById('tune-badge');
   private modalEl = $<HTMLDialogElement>('modal');
   private toastEl = $('toast');
 
   private explorerEl = $('explorer-view');
-  private chatSplitBtn = $<HTMLButtonElement>('chat-split-btn');
-  private chatSplitLabel = $('chat-split-label');
-  private chatPane = $('chat-pane');
-  private chatCmdCode = $('chat-cmd-code');
-  private chatMessages = $('chat-messages');
-  private chatPillsEl = $('chat-pills');
-  private chatForm = $<HTMLFormElement>('chat-send-form');
-  private chatInput = $<HTMLInputElement>('chat-input');
+  private syncBtn = document.getElementById('sync-btn') as HTMLButtonElement | null;
+  private modeBadgeEl = document.querySelector<HTMLElement>('#project .sample-chip');
+  private chatSplitBtn = document.getElementById('chat-split-btn') as HTMLButtonElement | null;
+  private chatSplitLabel = document.getElementById('chat-split-label');
+  private chatPane = document.getElementById('chat-pane');
+  private chatCmdCode = document.getElementById('chat-cmd-code');
+  private chatMessages = document.getElementById('chat-messages');
+  private chatPillsEl = document.getElementById('chat-pills');
+  private chatForm = document.getElementById('chat-send-form') as HTMLFormElement | null;
+  private chatInput = document.getElementById('chat-input') as HTMLInputElement | null;
   private attachedPills: { id: string; title: string; color: string; filesCount: number }[] = [];
 
   private drawerEl = $('drawer');
   private kindEl = $('kind');
   private detailEl = $('detail');
   private actionsEl = $('actions');
+  private hoverCardEl = document.getElementById('hover-card');
+  private hoverMedia = window.matchMedia('(hover: none)');
+
+  private activeAreaFilter: string | null = null;
+  private lastSelectedId: string | null = null;
 
   constructor(
     store: ProjectMindStore,
     scene: ArchitecturalTransitScene,
     onNavigateHome?: () => void,
+    adapter?: ExplorerAdapter,
   ) {
     this.store = store;
     this.scene = scene;
+    this.adapter = adapter ?? { mode: 'web-demo' };
 
     const brandHomeBtn = document.getElementById('explorer-home-btn');
     if (brandHomeBtn && onNavigateHome) {
@@ -137,26 +261,122 @@ export class ProjectMindUI {
       el.outerHTML = svg(iconName);
     });
 
-    $('project-label').textContent = store.config.projectName;
-
-    // Build 28 timeline tick marks
-    const maxDay = store.graph.maxDay;
-    this.dayInput.max = String(maxDay);
-    this.ticksEl.innerHTML = Array.from({ length: maxDay }, (_, i) => {
-      const d = i + 1;
-      const major = d === 1 || d === 7 || d === 14 || d === 21 || d === maxDay;
-      const pct = ((d - 1) / Math.max(1, maxDay - 1)) * 100;
-      return `<span class="tick${major ? ' major' : ''}" style="left:${pct}%">${major ? `<em>Day ${d}</em>` : ''}</span>`;
-    }).join('');
-
+    this.renderTicks();
     this.bindEvents();
-    this.setChatSplit(window.innerWidth > 1090);
+    if (this.chatPane && this.chatSplitBtn) {
+      this.setChatSplit(window.innerWidth > 1090);
+    }
+    this.syncThemeChrome();
     this.refresh();
+    this.maybeShowThemeCoach();
 
     this.unsubscribe = this.store.subscribe((reason) => {
-      if (reason === 'hover') return; // Canvas updates smoothly without DOM thrash
+      if (reason === 'hover') {
+        this.renderHoverCard();
+        return;
+      }
+      if (reason === 'theme') {
+        this.syncThemeChrome();
+      }
       this.refresh();
     });
+  }
+
+  private syncThemeChrome(): void {
+    const theme = this.store.theme;
+    const light = isLightTheme(theme);
+    const flat = is2DTheme(theme);
+    this.explorerEl.dataset.mapTheme = theme;
+    document.documentElement.dataset.mapTheme = theme;
+    if (this.explorerMarkEl) {
+      this.explorerMarkEl.src = light ? yakInkUrl : yakTileUrl;
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((btn) => {
+      const on = btn.dataset.theme === theme;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-checked', String(on));
+    });
+    if (this.themeTriggerBtn) {
+      this.themeTriggerBtn.title = `Map style: ${getThemeMeta(theme).label}`;
+    }
+    if (this.hintsEl) {
+      this.hintsEl.innerHTML = flat
+        ? `${svg('pan')}Drag to pan<i>·</i>${svg('mouse')}Scroll to zoom`
+        : `${svg('orbit')}Drag to orbit<i>·</i>${svg('mouse')}Scroll to zoom`;
+    }
+    const mapCanvas = document.getElementById('map');
+    if (mapCanvas) {
+      mapCanvas.setAttribute(
+        'aria-label',
+        flat
+          ? 'YakScope flat 2D Pocket Transit map. Drag to pan, scroll to zoom, or press slash to search.'
+          : 'YakScope 3D transit map. Drag to orbit, scroll to zoom, or press slash to search.',
+      );
+    }
+  }
+
+  private anchorToThemeTrigger(el: HTMLElement, caretEl?: HTMLElement | null): void {
+    if (!this.themeTriggerBtn) return;
+    const stage = this.explorerEl.querySelector<HTMLElement>('.explorer-stage') ?? this.explorerEl;
+    const stageRect = stage.getBoundingClientRect();
+    const btnRect = this.themeTriggerBtn.getBoundingClientRect();
+    const rightPx = Math.max(8, Math.round(stageRect.right - btnRect.right - 6));
+    el.style.right = `${rightPx}px`;
+    el.style.left = 'auto';
+    if (caretEl) {
+      const btnCenterFromRight = stageRect.right - (btnRect.left + btnRect.width / 2);
+      const caretRight = Math.max(12, Math.round(btnCenterFromRight - rightPx - 5));
+      caretEl.style.right = `${caretRight}px`;
+    }
+  }
+
+  private dismissThemeCoach(): void {
+    if (this.coachShowTimer !== null) {
+      clearTimeout(this.coachShowTimer);
+      this.coachShowTimer = null;
+    }
+    if (this.coachHideTimer !== null) {
+      clearTimeout(this.coachHideTimer);
+      this.coachHideTimer = null;
+    }
+    if (this.themeCoachEl && !this.themeCoachEl.hidden) {
+      this.themeCoachEl.hidden = true;
+      markThemeHintSeen();
+    }
+  }
+
+  private maybeShowThemeCoach(): void {
+    if (!this.themeCoachEl || !this.themeTriggerBtn || hasSeenThemeHint()) return;
+    this.coachShowTimer = window.setTimeout(() => {
+      if (!this.themeCoachEl || !this.themeTriggerBtn || hasSeenThemeHint()) return;
+      const caret = this.themeCoachEl.querySelector<HTMLElement>('.theme-coach-caret');
+      this.themeCoachEl.hidden = false;
+      this.anchorToThemeTrigger(this.themeCoachEl, caret);
+      this.coachHideTimer = window.setTimeout(() => {
+        this.dismissThemeCoach();
+      }, 10000);
+    }, 450);
+  }
+
+  private renderTicks(): void {
+    const maxDay = Math.max(1, this.store.graph.maxDay);
+    this.dayInput.max = String(maxDay);
+    const tickLabels = new Set<number>([1, maxDay]);
+    if (maxDay >= 7) tickLabels.add(7);
+    if (maxDay >= 14) tickLabels.add(14);
+    if (maxDay >= 21) tickLabels.add(21);
+    if (maxDay > 28) {
+      tickLabels.add(Math.round(maxDay * 0.33));
+      tickLabels.add(Math.round(maxDay * 0.66));
+    }
+
+    this.ticksEl.innerHTML = Array.from({ length: maxDay }, (_, i) => {
+      const d = i + 1;
+      const major = tickLabels.has(d);
+      const pct = maxDay === 1 ? 0 : ((d - 1) / (maxDay - 1)) * 100;
+      const extraStyle = maxDay === 1 ? ';margin-left:7px' : '';
+      return `<span class="tick${major ? ' major' : ''}" style="left:${pct}%${extraStyle}">${major ? `<em>Day ${d}</em>` : ''}</span>`;
+    }).join('');
   }
 
   private setRangeProgress(input: HTMLInputElement): void {
@@ -178,11 +398,29 @@ export class ProjectMindUI {
     `;
   }
 
-  private togglePopover(target?: 'browse' | 'decay'): void {
-    const list: ('browse' | 'decay')[] = ['browse', 'decay'];
-    for (const name of list) {
-      const el = name === 'browse' ? this.browsePop : this.decayPop;
+  private togglePopover(target?: 'browse' | 'decay' | 'modes' | 'themes'): void {
+    if (target) {
+      this.dismissThemeCoach();
+    }
+    const map: Record<'browse' | 'decay' | 'modes' | 'themes', HTMLElement | null> = {
+      browse: this.browsePop,
+      decay: this.decayPop,
+      modes: this.modePop,
+      themes: this.themePop,
+    };
+    for (const name of ['browse', 'decay', 'modes', 'themes'] as const) {
+      const el = map[name];
+      if (!el) continue;
       el.hidden = name === target ? !el.hidden : true;
+    }
+    if (target === 'themes' && this.themePop && !this.themePop.hidden) {
+      this.anchorToThemeTrigger(this.themePop);
+    }
+    if (this.modeTriggerBtn) {
+      this.modeTriggerBtn.setAttribute('aria-expanded', String(!this.modePop.hidden));
+    }
+    if (this.themeTriggerBtn && this.themePop) {
+      this.themeTriggerBtn.setAttribute('aria-expanded', String(!this.themePop.hidden));
     }
   }
 
@@ -205,6 +443,7 @@ export class ProjectMindUI {
   }
 
   private renderChatPills(): void {
+    if (!this.chatPillsEl) return;
     if (!this.attachedPills.length) {
       this.chatPillsEl.hidden = true;
       this.chatPillsEl.innerHTML = '';
@@ -233,6 +472,7 @@ export class ProjectMindUI {
   }
 
   private setChatSplit(open: boolean): void {
+    if (!this.chatPane || !this.chatSplitBtn || !this.chatSplitLabel) return;
     this.explorerEl.classList.toggle('is-split', open);
     this.chatPane.hidden = !open;
     this.chatSplitBtn.setAttribute('aria-pressed', String(open));
@@ -244,6 +484,18 @@ export class ProjectMindUI {
   }
 
   private notifyAttachedContext(entity: MapEntity): void {
+    const payload = this.store.buildContextPayload(entity);
+    if (this.adapter.mode === 'mcp-app' && this.adapter.onAttachContext) {
+      Promise.resolve(this.adapter.onAttachContext(entity, payload))
+        .then(() => {
+          this.notify('Attached to next prompt', `${entity.title}\nReady in your Antigravity composer.`);
+        })
+        .catch((err) => {
+          this.notify('Could not attach context', err instanceof Error ? err.message : String(err));
+        });
+      return;
+    }
+
     const snap = this.store.getSnapshot(entity);
     const isFeat = isFeatureEntity(snap);
     const list = isFeat
@@ -258,7 +510,6 @@ export class ProjectMindUI {
     }
 
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
-    const payload = this.store.buildContextPayload(entity);
     const splitOpen = this.explorerEl.classList.contains('is-split') && window.innerWidth > 1090;
 
     this.toastEl.hidden = false;
@@ -336,7 +587,124 @@ export class ProjectMindUI {
     }, 820 / this.store.playbackRate);
   }
 
+  private renderAttentionStrip(): void {
+    if (!this.attentionStripEl) return;
+    if (!this.store.showGuardrails) {
+      this.attentionStripEl.hidden = true;
+      this.attentionStripEl.innerHTML = '';
+      this.renderLensCard(null);
+      return;
+    }
+    const guardrails = this.store.getGuardrails();
+    if (this.store.activeLens && !guardrails.byLens[this.store.activeLens]) {
+      this.store.activeLens = null;
+    }
+
+    const attnColors = getAttentionColors(this.store.theme);
+    const pills = guardrails.stripInsights;
+
+    if (pills.length === 0) {
+      this.attentionStripEl.hidden = true;
+      this.attentionStripEl.innerHTML = '';
+      this.renderLensCard(null);
+      return;
+    }
+
+    this.attentionStripEl.hidden = false;
+    this.attentionStripEl.innerHTML = pills
+      .map((insight) => {
+        const active = this.store.activeLens === insight.lens;
+        const color = attnColors[insight.lens];
+        return `<button type="button" class="attn-pill attn-${insight.lens}${active ? ' is-active' : ''}" data-lens="${insight.lens}" aria-pressed="${active ? 'true' : 'false'}" title="${esc(insight.headline)}"><span class="attn-dot" style="background:${color};--dot-glow:${color}" aria-hidden="true"></span><span>${esc(insight.pillLabel)}</span></button>`;
+      })
+      .join('');
+
+    const activeInsight =
+      !this.store.highlightedFile && this.store.activeLens
+        ? (guardrails.byLens[this.store.activeLens] ?? null)
+        : null;
+    this.renderLensCard(activeInsight);
+  }
+
+  private renderLensCard(insight: GuardrailInsight | null): void {
+    if (!this.lensCardEl) return;
+    if (!insight) {
+      this.lensCardEl.hidden = true;
+      this.lensCardEl.innerHTML = '';
+      return;
+    }
+
+    const color = getAttentionColors(this.store.theme)[insight.lens];
+    this.lensCardEl.hidden = false;
+    this.lensCardEl.innerHTML = `
+      <div class="lens-card-head">
+        <span class="lens-card-title">
+          <span class="attn-dot" style="background:${color};--dot-glow:${color}" aria-hidden="true"></span>
+          <span>${esc(insight.headline)}</span>
+        </span>
+        <button type="button" class="lens-card-close" data-guardrail-close aria-label="Dismiss">${svg('close')}</button>
+      </div>
+      <p class="lens-card-detail">${esc(insight.detail)}</p>
+      <div class="lens-card-actions">
+        <button type="button" class="lens-card-cta" data-guardrail-action="${esc(insight.id)}">${esc(insight.actionLabel)}</button>
+        <button type="button" class="lens-card-snooze" data-guardrail-snooze="${esc(insight.snoozeKey)}">Snooze</button>
+      </div>
+    `;
+
+    this.lensCardEl.querySelector('[data-guardrail-close]')?.addEventListener('click', () => {
+      this.store.setActiveLens(null);
+    });
+    this.lensCardEl.querySelector('[data-guardrail-snooze]')?.addEventListener('click', () => {
+      this.store.snoozeGuardrail(insight.snoozeKey);
+      this.notify('Tip snoozed', 'Hidden for 7 days. Restore anytime in Settings.');
+    });
+    this.lensCardEl.querySelector('[data-guardrail-action]')?.addEventListener('click', () => {
+      this.handleGuardrailAction(insight);
+    });
+  }
+
+  private handleGuardrailAction(insight: GuardrailInsight): void {
+    if (insight.actionKind === 'branch-chat') {
+      const parent =
+        this.store.getConversation(insight.affectedConvIds[0]) ??
+        this.store.getCurrentConversation() ??
+        this.store.graph.conversations.find((c) => !this.store.isDead(c));
+      if (parent) {
+        this.store.setActiveLens(null);
+        this.openBranchModal(parent, `Follow-up · ${parent.title}`, 'feature');
+      }
+      return;
+    }
+
+    if (this.adapter.mode === 'mcp-app' && this.adapter.onGuardrailAction) {
+      Promise.resolve(this.adapter.onGuardrailAction(insight))
+        .then(() => {
+          this.notify('Prompt sent to chat composer', insight.actionLabel);
+        })
+        .catch((err) => {
+          this.notify('Could not send prompt', err instanceof Error ? err.message : String(err));
+        });
+      return;
+    }
+
+    // Web-demo preview: drop into split chat composer preview
+    const color = getAttentionColors(this.store.theme)[insight.lens];
+    const pillId = `guardrail-${insight.lens}`;
+    if (!this.attachedPills.some((p) => p.id === pillId)) {
+      this.attachedPills.push({
+        id: pillId,
+        title: insight.actionLabel,
+        color,
+        filesCount: insight.affectedFiles.length,
+      });
+      this.renderChatPills();
+    }
+    this.setChatSplit(true);
+    this.notify('Prompt preview added', insight.promptText, 7000);
+  }
+
   private renderLegend(): void {
+    const roleColors = getRoleColors(this.store.theme);
     this.legendEl.innerHTML = ALL_LEGEND_ROLES.map((role) => {
       const active =
         role === 'ghost' ? this.store.showGraves : this.store.roleFilters[role];
@@ -348,17 +716,180 @@ export class ProjectMindUI {
           aria-pressed="${active}"
           title="Toggle ${ROLE_LABELS[role]}"
         >
-          ${dot(ROLE_COLORS[role])}
+          ${dot(roleColors[role])}
           <span>${LEGEND_SHORT_LABELS[role]}</span>
         </button>
       `;
     }).join('');
   }
 
+  private hideHoverCard(): void {
+    if (!this.hoverCardEl) return;
+    this.hoverCardEl.hidden = true;
+    this.hoverCardEl.setAttribute('aria-hidden', 'true');
+  }
+
+  private renderHoverCard(): void {
+    if (!this.hoverCardEl) return;
+    const hoveredId = this.store.hoveredId;
+    if (!hoveredId || this.store.playing || this.hoverMedia.matches) {
+      this.hideHoverCard();
+      return;
+    }
+
+    const entity = this.store.getEntity(hoveredId);
+    if (!entity || !this.store.isVisible(entity)) {
+      this.hideHoverCard();
+      return;
+    }
+
+    const pt = this.scene.getEntityScreenPoint(entity.id);
+    if (!pt) {
+      this.hideHoverCard();
+      return;
+    }
+
+    const snap = this.store.getSnapshot(entity);
+    const isFeat = isFeatureEntity(snap);
+    const list = isFeat
+      ? this.store.getMembers(snap.id).map((m) => this.store.getConversationSnapshot(m))
+      : [snap];
+    const files = [...new Set(list.flatMap((a) => a.filesTouched))];
+    const allWorkspaceFiles = this.store.graph.conversations.flatMap((c) => c.filesTouched);
+    const ctx = analyzeSpatialContext(files, {
+      projectName: this.store.config.projectName,
+      allWorkspaceFiles,
+    });
+    const sharedCount = files.filter((f) => this.store.getFileCoTouchCount(f) > 1).length;
+
+    const minCreated = list.length ? Math.min(...list.map((a) => a.createdDay)) : this.store.day;
+    const maxTouched = list.length
+      ? Math.min(this.store.day, Math.max(...list.map((a) => a.lastTouchedDay)))
+      : this.store.day;
+    const dates = getEntityDateRange(list);
+    const dateLabel = formatDateRange({
+      createdAt: dates.createdAt,
+      lastTouchedAt: dates.lastTouchedAt,
+      minDay: minCreated,
+      maxDay: maxTouched,
+      maxGraphDay: this.store.graph.maxDay,
+    });
+
+    const parentFeat = !isFeat ? this.store.getFeature(snap.featureId) : undefined;
+    const eyebrow = isFeat
+      ? `Feature platform · ${list.length} ${list.length === 1 ? 'thread' : 'threads'}`
+      : parentFeat?.title ?? 'Standalone conversation';
+
+    const layerColors = getLayerColors(this.store.theme);
+    const layerHtml = ctx.layers.length > 0
+      ? `
+        <div class="hc-layer-bar" aria-hidden="true">
+          ${ctx.layers
+            .map(
+              (l) =>
+                `<span style="flex:${l.count};background:${layerColors[l.layer]}"></span>`,
+            )
+            .join('')}
+        </div>
+        <div class="hc-layers">
+          ${ctx.layers
+            .slice(0, 3)
+            .map(
+              (l) =>
+                `<span class="hc-layer-pill">${dot(layerColors[l.layer])}${esc(l.label)} <b>${l.pct}%</b></span>`,
+            )
+            .join('')}
+        </div>
+      `
+      : '';
+
+    const bodyHtml = ctx.areas.length > 0
+      ? `
+        <div class="hc-areas">
+          ${ctx.areas
+            .slice(0, 3)
+            .map((a) => `<span class="hc-area-chip">${esc(a.name)} · ${a.count}</span>`)
+            .join('')}
+        </div>
+      `
+      : `<p class="hc-snippet">${esc(this.store.getSummary(snap))}</p>`;
+
+    const accentColor = this.store.getColor(snap);
+    this.hoverCardEl.innerHTML = `
+      <div class="hc-eyebrow">${dot(accentColor)}<span>${esc(eyebrow)}</span></div>
+      <div class="hc-title">${esc(snap.title)}</div>
+      ${layerHtml}
+      ${bodyHtml}
+      <div class="hc-footer">
+        <span>${esc(dateLabel)}</span>
+        <span class="hc-sep" aria-hidden="true">·</span>
+        <span>${files.length} file${files.length === 1 ? '' : 's'}</span>
+        ${sharedCount > 0 ? `<span class="hc-shared">${sharedCount} shared</span>` : ''}
+      </div>
+    `;
+
+    this.hoverCardEl.hidden = false;
+    this.hoverCardEl.setAttribute('aria-hidden', 'false');
+
+    const mainEl = this.hoverCardEl.parentElement;
+    const stageW = mainEl?.clientWidth ?? window.innerWidth;
+    const stageH = mainEl?.clientHeight ?? window.innerHeight;
+    const cardW = this.hoverCardEl.offsetWidth || 268;
+    const cardH = this.hoverCardEl.offsetHeight || 128;
+
+    const drawerOpen =
+      this.drawerEl.classList.contains('open') && window.innerWidth > 680;
+    const rightReserve = drawerOpen ? this.drawerEl.offsetWidth + 24 : 68;
+    const dockEl = document.getElementById('timeline');
+    const bottomReserve = (dockEl?.offsetHeight || 68) + 28;
+    const topReserve = 56;
+    const edgePad = 12;
+
+    const anchorY = pt.topY !== undefined ? pt.topY : pt.y;
+    let left = pt.x + 22;
+    if (left + cardW > stageW - rightReserve) {
+      left = pt.x - cardW - 22;
+    }
+    const maxLeft = Math.max(edgePad, stageW - rightReserve - cardW);
+    left = Math.max(edgePad, Math.min(maxLeft, left));
+
+    let top = anchorY - Math.round(cardH * 0.35) - 10;
+    const maxTop = Math.max(topReserve, stageH - bottomReserve - cardH);
+    top = Math.max(topReserve, Math.min(maxTop, top));
+
+    this.hoverCardEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  }
+
   private refresh(): void {
+    if (!this.store.hoveredId || this.store.playing || this.hoverMedia.matches) {
+      this.hideHoverCard();
+    }
+
+    if (this.store.selectedId !== this.lastSelectedId) {
+      this.activeAreaFilter = null;
+      this.lastSelectedId = this.store.selectedId;
+    }
+
     const counts = this.store.getCounts();
     const day = this.store.day;
-    const maxDay = this.store.graph.maxDay;
+    const maxDay = Math.max(1, this.store.graph.maxDay);
+
+    $('project-label').textContent = this.store.config.projectName;
+    if (this.modeBadgeEl) {
+      const isLive = this.store.meta.mode === 'live';
+      const isRepo = this.store.meta.storageMode === 'repo' && this.store.meta.isGitRepo;
+      this.modeBadgeEl.classList.toggle('is-live', isLive && isRepo);
+      this.modeBadgeEl.classList.toggle('is-local', isLive && !isRepo);
+      this.modeBadgeEl.textContent = isLive
+        ? isRepo
+          ? 'Live · repo'
+          : 'Live · local'
+        : 'Sample';
+    }
+
+    if (Number(this.dayInput.max) !== maxDay) {
+      this.renderTicks();
+    }
 
     this.statsEl.innerHTML = `
       <span class="live${day < maxDay ? ' past' : ''}">${day === maxDay ? 'Live' : `Day ${day}`}</span>
@@ -369,6 +900,8 @@ export class ProjectMindUI {
       <span><b>${counts.links}</b> links</span>
     `;
 
+    this.renderAttentionStrip();
+
     // Active file highlight filter pill
     if (this.store.highlightedFile) {
       this.filePill.hidden = false;
@@ -377,26 +910,68 @@ export class ProjectMindUI {
       this.filePill.hidden = true;
     }
 
+    if (this.subagentsBtn) {
+      this.subagentsBtn.hidden = counts.subagents === 0;
+      this.subagentsBtn.setAttribute('aria-checked', String(this.store.showSubagents));
+    }
+    if (this.subagentCountEl) {
+      this.subagentCountEl.textContent = counts.subagents > 0 ? String(counts.subagents) : '';
+    }
     this.gravesBtn.setAttribute('aria-checked', String(this.store.showGraves));
+    this.guardrailsToggleBtn?.setAttribute('aria-checked', String(this.store.showGuardrails));
 
+    const isSingleDay = maxDay <= 1;
     this.dayInput.value = String(day);
+    this.dayInput.disabled = isSingleDay;
     this.setRangeProgress(this.dayInput);
-    this.dayText.innerHTML = `Day ${day} <span>/ ${maxDay}</span>`;
+    this.dayText.innerHTML = isSingleDay
+      ? `Today <span>/ Day 1</span>`
+      : `Day ${day} <span>/ ${maxDay}</span>`;
 
     Array.from(this.ticksEl.children).forEach((el, i) => {
       el.classList.toggle('passed', i < day);
     });
 
+    (this.playBtn as HTMLButtonElement).disabled = isSingleDay;
+    this.speedSelect.disabled = isSingleDay;
     this.playBtn.innerHTML = svg(this.store.playing ? 'pause' : 'play');
-    const playLabel = this.store.playing ? 'Pause timeline' : 'Play timeline';
+    const playLabel = isSingleDay
+      ? 'Single-day workspace'
+      : this.store.playing
+        ? 'Pause timeline'
+        : 'Play timeline';
     this.playBtn.title = playLabel;
     this.playBtn.setAttribute('aria-label', playLabel);
 
+    const MODE_META: Record<ViewGranularity, { icon: string; label: string }> = {
+      hybrid: { icon: 'layers', label: 'Hybrid' },
+      conversations: { icon: 'chat', label: 'Conversations' },
+      features: { icon: 'box', label: 'Features' },
+    };
     document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
       const on = btn.dataset.mode === this.store.mode;
       btn.classList.toggle('on', on);
-      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-checked', String(on));
     });
+    if (this.modeTriggerIcon) {
+      this.modeTriggerIcon.innerHTML = svg(MODE_META[this.store.mode].icon);
+    }
+    if (this.modeTriggerBtn) {
+      this.modeTriggerBtn.title = `View mode: ${MODE_META[this.store.mode].label}`;
+    }
+
+    this.timelineEl.classList.toggle('is-playing', this.store.playing);
+    this.timelineEl.classList.toggle('is-past', day < maxDay);
+    this.timelineEl.classList.toggle('is-single-day', isSingleDay);
+
+    const hasRoleFilter = Object.values(this.store.roleFilters).some((v) => !v);
+    this.baseEl.classList.toggle('has-filter', hasRoleFilter);
+
+    if (this.tuneBadgeEl) {
+      const nonDefault =
+        !this.store.showGraves || this.store.showSubagents || !this.store.showGuardrails;
+      this.tuneBadgeEl.hidden = !nonDefault;
+    }
 
     this.idleInput.value = String(this.store.dormantDays);
     this.fadeInput.value = String(this.store.ghostDays);
@@ -405,25 +980,86 @@ export class ProjectMindUI {
     this.idledOut.textContent = `${this.store.dormantDays} ${this.store.dormantDays === 1 ? 'day' : 'days'}`;
     this.fadedOut.textContent = `${this.store.ghostDays} days`;
     this.decayCount.textContent = `${counts.dormant} dormant · ${counts.ghost} auto-ghosted · ${counts.killed} killed`;
+    if (this.resetSnoozesBtn) {
+      const snoozedCount = this.store.showGuardrails ? this.store.getSnoozedCount() : 0;
+      this.resetSnoozesBtn.hidden = snoozedCount === 0;
+      if (snoozedCount > 0) {
+        this.resetSnoozesBtn.textContent = `Restore snoozed tips (${snoozedCount})`;
+      }
+    }
 
-    // Feature browser popover
+    // Feature browser popover with calm Scope Balance bar
     const visibleFeatures = this.store.graph.features.filter((f) =>
       this.store.isVisible(f),
     );
+    const scopeBal = this.store.getScopeBalance();
+    const scopeColors = getRoleColors(this.store.theme);
+    let scopeBalanceHtml = '';
+    if (scopeBal.totalFeatures > 0) {
+      const parts: string[] = [];
+      if (scopeBal.originalCount > 0) {
+        parts.push(`${scopeBal.originalCount} original scope`);
+      }
+      if (scopeBal.addedCount > 0) {
+        parts.push(`+${scopeBal.addedCount} added`);
+      }
+      if (scopeBal.experimentCount > 0) {
+        parts.push(`${scopeBal.experimentCount} experiment${scopeBal.experimentCount === 1 ? '' : 's'}`);
+      } else if (scopeBal.experimentThreads > 0) {
+        parts.push(`${scopeBal.experimentThreads} experiment thread${scopeBal.experimentThreads === 1 ? '' : 's'}`);
+      }
+      scopeBalanceHtml = `
+        <div class="scope-balance" aria-label="Scope balance">
+          <div class="scope-balance-bar" aria-hidden="true">
+            ${scopeBal.originalCount > 0 ? `<span style="flex:${scopeBal.originalCount};background:${scopeColors.pillar}"></span>` : ''}
+            ${scopeBal.addedCount > 0 ? `<span style="flex:${scopeBal.addedCount};background:${scopeColors.feature}"></span>` : ''}
+            ${scopeBal.experimentCount > 0 ? `<span style="flex:${scopeBal.experimentCount};background:${scopeColors.spike}"></span>` : ''}
+          </div>
+          <div class="scope-balance-text">${esc(parts.join(' · '))}</div>
+        </div>
+      `;
+    }
+
+    const isLiveMode = this.store.meta.mode === 'live';
+    const sourcePathLabel =
+      this.store.meta.storagePath ||
+      (isLiveMode ? `.yakscope/graph.json · ${this.store.config.storageMode}` : '.yakscope/graph.json · sample');
+    const warningsHtml =
+      this.store.meta.warnings.length > 0
+        ? `<div class="warning-banner">${this.store.meta.warnings.map((w) => esc(w)).join('<br>')}</div>`
+        : '';
+    const toggleBtnHtml =
+      this.adapter.mode === 'mcp-app' && this.adapter.onToggleSample
+        ? `<div class="browse-footer">
+             <button type="button" class="action" id="toggle-sample-btn">${isLiveMode ? 'Preview Daytrip sample map' : 'Return to live workspace'}</button>
+           </div>`
+        : '';
+
     this.browsePop.innerHTML = `
-      <h3>${esc(this.store.config.projectName)} (Sample) · Day ${day}</h3>
-      <span class="repo-meta">.yakscope/graph.json · ${this.store.config.storageMode}-tracked</span>
-      ${visibleFeatures
-        .map((f) => {
-          const st = this.store.getEffectiveStatus(f);
-          const statusText = st === 'hidden' ? 'Hidden' : STATUS_LABELS[st];
-          return this.itemHtml(
-            f,
-            `${statusText} · ${this.store.getMembers(f.id).length} threads`,
-          );
-        })
-        .join('')}
+      <h3>${esc(this.store.config.projectName)}${isLiveMode ? '' : ' (Sample)'} · Day ${day}</h3>
+      <span class="repo-meta">${esc(sourcePathLabel)}</span>
+      ${scopeBalanceHtml}
+      ${warningsHtml}
+      ${visibleFeatures.length
+        ? visibleFeatures
+            .map((f) => {
+              const st = this.store.getEffectiveStatus(f);
+              const statusText = st === 'hidden' ? 'Hidden' : STATUS_LABELS[st];
+              const memberCount = this.store.getMembers(f.id).length;
+              return this.itemHtml(
+                f,
+                `${statusText} · ${memberCount} ${memberCount === 1 ? 'thread' : 'threads'}`,
+              );
+            })
+            .join('')
+        : '<p style="margin:8px">No conversations in this view yet.</p>'
+      }
+      ${toggleBtnHtml}
     `;
+    this.browsePop.querySelector('#toggle-sample-btn')?.addEventListener('click', () => {
+      this.togglePopover();
+      this.adapter.onToggleSample?.(isLiveMode);
+    });
 
     this.renderLegend();
 
@@ -433,14 +1069,21 @@ export class ProjectMindUI {
         this.drawerEl.classList.add('open');
         this.drawerEl.setAttribute('aria-hidden', 'false');
         this.renderInspector(ent);
+        if (this.store.hoveredId && !this.store.playing && !this.hoverMedia.matches) {
+          this.renderHoverCard();
+        }
         return;
       }
     }
     this.drawerEl.classList.remove('open');
     this.drawerEl.setAttribute('aria-hidden', 'true');
+    if (this.store.hoveredId && !this.store.playing && !this.hoverMedia.matches) {
+      this.renderHoverCard();
+    }
   }
 
-  private renderInspector(entity: MapEntity): void {
+  private renderInspector(entity: MapEntity, preserveScroll = false): void {
+    const prevScroll = preserveScroll ? this.detailEl.scrollTop : 0;
     const snap = this.store.getSnapshot(entity);
     const isFeat = isFeatureEntity(snap);
     const list = isFeat
@@ -448,6 +1091,16 @@ export class ProjectMindUI {
       : [snap];
     const neigh = this.store.getRelated(snap.id);
     const files = [...new Set(list.flatMap((a) => a.filesTouched))];
+    const allWorkspaceFiles = this.store.graph.conversations.flatMap((c) => c.filesTouched);
+    const ctx = analyzeSpatialContext(files, {
+      projectName: this.store.config.projectName,
+      allWorkspaceFiles,
+    });
+
+    if (this.activeAreaFilter && !ctx.areas.some((a) => a.name === this.activeAreaFilter)) {
+      this.activeAreaFilter = null;
+    }
+
     const commits = list.reduce((sum, a) => sum + a.commitsCount, 0);
     const st = this.store.getEffectiveStatus(snap);
     const statusText = st === 'hidden' ? 'Hidden' : STATUS_LABELS[st];
@@ -467,26 +1120,82 @@ export class ProjectMindUI {
     const maxTouched = list.length
       ? Math.min(this.store.day, Math.max(...list.map((a) => a.lastTouchedDay)))
       : this.store.day;
+    const dates = getEntityDateRange(list);
+    const dateLabel = formatDateRange({
+      createdAt: dates.createdAt,
+      lastTouchedAt: dates.lastTouchedAt,
+      minDay: minCreated,
+      maxDay: maxTouched,
+      maxGraphDay: this.store.graph.maxDay,
+    });
+    const isLiveNonGit = this.store.meta.mode === 'live' && !this.store.meta.isGitRepo;
+    const repoMetaText = isLiveNonGit
+      ? `Local workspace · ${files.length} file${files.length === 1 ? '' : 's'}`
+      : `${commits} commit${commits === 1 ? '' : 's'}${this.store.day < this.store.graph.maxDay ? ' total' : ''}`;
+
+    const rawSummary = this.store.getSummary(snap).trim();
+    const isAutoSummary = !rawSummary || /^auto-grouped from\b/i.test(rawSummary);
+    const displaySummary = files.length > 0 && isAutoSummary ? ctx.strategicSummary : rawSummary;
+
+    const roleColors = getRoleColors(this.store.theme);
+    const layerColors = getLayerColors(this.store.theme);
+    const attnColors = getAttentionColors(this.store.theme);
+    const light = isLightTheme(this.store.theme);
+    const guardrails = this.store.getGuardrails();
+    const entityGuardrail = this.store.getGuardrailForEntity(snap);
+    const isOriginalScope = isFeat
+      ? snap.originalScope !== undefined
+        ? snap.originalScope
+        : snap.role === 'pillar'
+      : false;
 
     let html = `
       <h2>${esc(snap.title)}</h2>
       <div class="badges">
         ${badge(ROLE_LABELS[role], col)}
-        ${badge(statusText, dead ? ROLE_COLORS.ghost : '#86e3c3')}
+        ${badge(statusText, dead ? roleColors.ghost : light ? '#0d7a5f' : '#86e3c3')}
         ${isFeat
-          ? badge(`${list.length} threads`)
+          ? badge(`${list.length} ${list.length === 1 ? 'thread' : 'threads'}`)
           : badge(TOOL_LABELS[snap.sourceTool]) + badge(st === 'shipped' ? 'Merged' : 'Unmerged')
         }
       </div>
     `;
 
+    if (isFeat && this.store.day === this.store.graph.maxDay) {
+      html += `
+        <div class="scope-toggle-row">
+          <button type="button" class="scope-toggle-btn${isOriginalScope ? ' is-on' : ''}" id="toggle-original-scope" aria-pressed="${isOriginalScope ? 'true' : 'false'}">
+            ${isOriginalScope ? 'Original scope ✓' : 'Mark as original scope'}
+          </button>
+        </div>
+      `;
+    }
+
     if (!isFeat) {
       html += `<div class="row branch">${svg('branch')}<code>${esc(snap.gitBranch)}</code></div>`;
+      if (this.adapter.mode === 'mcp-app' && this.store.meta.mode === 'live' && this.store.day === this.store.graph.maxDay) {
+        const featOptions = this.store.graph.features
+          .map(
+            (f) =>
+              `<option value="${esc(f.id)}"${snap.featureId === f.id ? ' selected' : ''}>${esc(f.title)}</option>`,
+          )
+          .join('');
+        html += `
+          <div class="feature-assign-row">
+            <label for="feature-select">Feature group</label>
+            <select id="feature-select" class="feature-select">
+              <option value=""${!snap.featureId ? ' selected' : ''}>Standalone</option>
+              ${featOptions}
+              <option value="__new__">+ New feature…</option>
+            </select>
+          </div>
+        `;
+      }
     }
 
     html += `
-      <p>Day ${minCreated} – ${maxTouched} &nbsp;·&nbsp; ${commits} commits${this.store.day < this.store.graph.maxDay ? ' total' : ''}</p>
-      <p>${esc(this.store.getSummary(snap))}</p>
+      <p class="inspector-meta">${esc(dateLabel)} &nbsp;·&nbsp; ${esc(repoMetaText)}</p>
+      <p>${esc(displaySummary)}</p>
     `;
 
     if (snap.promotedDay !== undefined && snap.promotedDay <= this.store.day && !dead) {
@@ -498,41 +1207,266 @@ export class ProjectMindUI {
       html += `<div class="call" style="border-color:#93a1b6"><b>Tombstone · Day ${snap.killedDay ?? this.store.day}</b><br>${esc(tomb)}</div>`;
     }
 
-    if (!isFeat && (st === 'dormant' || st === 'ghost')) {
-      html += `<div class="call">No activity for ${this.store.day - snap.lastTouchedDay} days on this unmerged branch. Elevation sank automatically.</div>`;
+    if (entityGuardrail) {
+      const gColor = attnColors[entityGuardrail.lens];
+      html += `
+        <div class="guardrail-call" style="--guardrail-accent:${gColor}">
+          <div class="guardrail-call-title">${esc(entityGuardrail.headline)}</div>
+          <p class="guardrail-call-detail">${esc(entityGuardrail.detail)}</p>
+          <div class="guardrail-call-actions">
+            <button type="button" class="lens-card-cta" id="inspector-guardrail-action">${esc(entityGuardrail.actionLabel)}</button>
+            <button type="button" class="lens-card-snooze" id="inspector-guardrail-snooze">Snooze</button>
+          </div>
+        </div>
+      `;
     }
 
+    const canOpenFile = this.adapter.canOpenFile?.() ?? false;
+    const renderFileRow = (
+      fullPath: string,
+      displayBase: string,
+      layer?: StackLayer,
+      showSplitTag = false,
+    ): string => {
+      const co = this.store.getFileCoTouchCount(fullPath);
+      const active = this.store.highlightedFile === fullPath;
+      const dotColor = layer ? layerColors[layer] : light ? '#64708a' : '#8695b0';
+      const hotspot = showSplitTag ? guardrails.refactorHotspots.get(fullPath) : undefined;
+      const splitBadge = hotspot
+        ? `<span class="file-split-badge" title="${esc(hotspot.reason)}">Split?</span>`
+        : '';
+      const openBtn = canOpenFile
+        ? `<button type="button" class="file-open-btn" data-open-file="${esc(fullPath)}" title="Open ${esc(fullPath)} in side pane" aria-label="Open ${esc(fullPath)}">↗</button>`
+        : '';
+      return `
+        <div class="file-row">
+          <button type="button" class="file-row-btn${active ? ' is-active' : ''}" data-file="${esc(fullPath)}" title="${esc(fullPath)}">
+            ${dot(dotColor)}
+            <span class="file-row-name">${esc(displayBase)}</span>
+            ${splitBadge}
+            ${co > 1 ? `<span class="file-co-badge">×${co}</span>` : ''}
+          </button>
+          ${openBtn}
+        </div>
+      `;
+    };
+
+    const chevronSvg = `<span class="acc-chevron" aria-hidden="true">${svg('right')}</span>`;
+
+    // 1. Conversations accordion (for Feature overview)
     if (isFeat) {
-      html += `<h4>Conversations</h4>${list
-        .map((a) => {
-          const ast = this.store.getEffectiveStatus(a);
-          return this.itemHtml(a, `${ast === 'hidden' ? '' : STATUS_LABELS[ast]} · ${TOOL_LABELS[a.sourceTool]}`);
-        })
-        .join('')}`;
-    } else {
-      html += `<h4>Key decisions</h4>${
-        snap.keyDecisions.length
-          ? `<ul>${snap.keyDecisions.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`
-          : '<p>No decisions recorded yet.</p>'
-      }`;
+      const statusCounts = new Map<EffectiveStatus, number>();
+      for (const a of list) {
+        const ast = this.store.getEffectiveStatus(a);
+        if (ast === 'hidden') continue;
+        statusCounts.set(ast, (statusCounts.get(ast) ?? 0) + 1);
+      }
+      const statusPreview = STATUS_BREAKDOWN_ORDER.filter(
+        (s) => (statusCounts.get(s) ?? 0) > 0,
+      )
+        .map((s) => `${statusCounts.get(s)} ${STATUS_LABELS[s].toLowerCase()}`)
+        .join(' · ');
+      const convOpen = list.length <= 3;
+
+      html += `
+        <details class="inspector-accordion"${convOpen ? ' open' : ''}>
+          <summary class="inspector-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title">Conversations · ${list.length}</span>
+            ${statusPreview ? `<span class="acc-preview">${esc(statusPreview)}</span>` : ''}
+          </summary>
+          <div class="inspector-accordion-body">
+            ${list
+              .map((a) => {
+                const ast = this.store.getEffectiveStatus(a);
+                return this.itemHtml(
+                  a,
+                  `${ast === 'hidden' ? '' : STATUS_LABELS[ast]} · ${TOOL_LABELS[a.sourceTool]}`,
+                );
+              })
+              .join('')}
+          </div>
+        </details>
+      `;
+    } else if (snap.keyDecisions.length > 0) {
+      html += `<h4>Key decisions</h4><ul>${snap.keyDecisions.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
     }
 
-    html += `
-      <h4><span>Files touched · ${files.length}</span><span style="font-size:10px;letter-spacing:0;text-transform:none;font-weight:400;color:#7e8ba3">Show shared files</span></h4>
-      <div class="file-list">
-        ${
-          files.length
-            ? files
-                .map((f) => {
-                  const co = this.store.getFileCoTouchCount(f);
-                  const active = this.store.highlightedFile === f;
-                  return `<button type="button" class="file-chip${active ? ' is-active' : ''}" data-file="${esc(f)}">${esc(f)}${co > 1 ? `<span>×${co}</span>` : ''}</button>`;
-                })
-                .join('')
-            : '<p>No file changes yet.</p>'
+    // 2. Code collisions accordion (strictly real substantive source files)
+    const hotspots = files
+      .filter((f) => isSubstantiveCodeFile(f) && this.store.getFileCoTouchCount(f) > 1)
+      .sort(
+        (a, b) =>
+          this.store.getFileCoTouchCount(b) - this.store.getFileCoTouchCount(a) ||
+          fileBasename(a).localeCompare(fileBasename(b)),
+      );
+    if (hotspots.length > 0) {
+      const layerLookup = new Map<string, StackLayer>();
+      for (const fg of ctx.folders) {
+        for (const entry of fg.files) {
+          layerLookup.set(entry.fullPath, entry.layer);
         }
-      </div>
-    `;
+      }
+      const collisionsOpen = hotspots.length <= 3;
+      const previewNames = hotspots.slice(0, 2).map(fileBasename).join(', ');
+      const shownHotspots = hotspots.slice(0, 10);
+      const extraHotspots = hotspots.length - shownHotspots.length;
+
+      html += `
+        <details class="inspector-accordion is-collision"${collisionsOpen ? ' open' : ''}>
+          <summary class="inspector-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title is-emerald">Code collisions · ${hotspots.length}</span>
+            <span class="acc-preview is-mono-emerald">${esc(previewNames)}</span>
+          </summary>
+          <div class="inspector-accordion-body">
+            <div class="file-rows">
+              ${shownHotspots
+                .map((f) =>
+                  renderFileRow(
+                    f,
+                    fileBasename(f),
+                    layerLookup.get(f),
+                    this.store.showGuardrails,
+                  ),
+                )
+                .join('')}
+            </div>
+            ${extraHotspots > 0
+              ? `<div class="acc-more-note">+${extraHotspots} more in Files touched</div>`
+              : ''
+            }
+          </div>
+        </details>
+      `;
+    }
+
+    // 3. Architectural footprint accordion (collapsed by default unless area filter active)
+    if (files.length > 0) {
+      const footprintOpen = this.activeAreaFilter !== null;
+      const topLayersText = ctx.layers
+        .slice(0, 2)
+        .map((l) => `${l.label} ${l.pct}%`)
+        .join(' · ');
+
+      const prioritizedAreas = [...ctx.areas].sort((a, b) => {
+        const aMulti = a.count >= 2 ? 1 : 0;
+        const bMulti = b.count >= 2 ? 1 : 0;
+        if (aMulti !== bMulti) return bMulti - aMulti;
+        const aMeaningful = GENERIC_AREA_NAMES.has(a.name) ? 0 : 1;
+        const bMeaningful = GENERIC_AREA_NAMES.has(b.name) ? 0 : 1;
+        if (aMeaningful !== bMeaningful) return bMeaningful - aMeaningful;
+        return b.count - a.count || a.name.localeCompare(b.name);
+      });
+      const visibleAreas = prioritizedAreas.slice(0, 6);
+      const hiddenAreaCount = Math.max(0, ctx.areas.length - visibleAreas.length);
+
+      html += `
+        <details class="inspector-accordion"${footprintOpen ? ' open' : ''} aria-label="Architectural footprint">
+          <summary class="inspector-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title">Footprint</span>
+            <span class="acc-preview acc-preview-footprint">
+              <span class="layer-bar-mini" aria-hidden="true">
+                ${ctx.layers
+                  .map(
+                    (l) =>
+                      `<span style="flex:${l.count};background:${layerColors[l.layer]}"></span>`,
+                  )
+                  .join('')}
+              </span>
+              <span class="acc-preview-text">${esc(topLayersText)}</span>
+            </span>
+          </summary>
+          <div class="inspector-accordion-body">
+            <div class="footprint-meta-row">
+              <span class="scope-pill">${esc(ctx.scopeTag)}</span>
+            </div>
+            <div class="layer-bar" aria-hidden="true">
+              ${ctx.layers
+                .map(
+                  (l) =>
+                    `<span title="${esc(l.label)} ${l.pct}%" style="flex:${l.count};background:${layerColors[l.layer]}"></span>`,
+                )
+                .join('')}
+            </div>
+            <div class="layer-pills">
+              ${ctx.layers
+                .map(
+                  (l) =>
+                    `<span class="layer-pill">${dot(layerColors[l.layer])}${esc(l.label)} <b>${l.pct}%</b></span>`,
+                )
+                .join('')}
+            </div>
+            ${visibleAreas.length > 0
+              ? `<div class="area-chips" role="group" aria-label="Filter files by area">
+                  ${visibleAreas
+                    .map((a) => {
+                      const active = this.activeAreaFilter === a.name;
+                      return `<button type="button" class="area-chip${active ? ' is-active' : ''}" data-area-filter="${esc(a.name)}" aria-pressed="${active}">${esc(a.name)} <span>· ${a.count}</span></button>`;
+                    })
+                    .join('')}
+                  ${hiddenAreaCount > 0
+                    ? `<span class="area-chip is-more" aria-hidden="true">+${hiddenAreaCount} more</span>`
+                    : ''
+                  }
+                </div>`
+              : ''
+            }
+          </div>
+        </details>
+      `;
+    }
+
+    // 4. Collapsible, Folder-Grouped Files Accordion
+    if (files.length === 0) {
+      html += `<h4>Files touched · 0</h4><p>No file changes yet.</p>`;
+    } else {
+      const activeArea = this.activeAreaFilter
+        ? ctx.areas.find((a) => a.name === this.activeAreaFilter)
+        : undefined;
+      const filteredFiles = activeArea ? activeArea.files : files;
+      const openByDefault =
+        filteredFiles.length <= 5 ||
+        activeArea !== undefined ||
+        this.store.highlightedFile !== null;
+      const folderCtx = analyzeSpatialContext(filteredFiles, {
+        projectName: this.store.config.projectName,
+        monorepoPrefix: ctx.monorepoPrefix,
+      });
+      const summaryTitle = activeArea
+        ? `Filtered · ${filteredFiles.length} / ${files.length}`
+        : `Files touched · ${files.length}`;
+      const folderPreview = `${folderCtx.folders.length} folder${folderCtx.folders.length === 1 ? '' : 's'}`;
+
+      html += `
+        <details class="inspector-accordion files-accordion"${openByDefault ? ' open' : ''}>
+          <summary class="inspector-accordion-summary files-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title">${esc(summaryTitle)}</span>
+            <span class="acc-preview">${esc(folderPreview)}</span>
+          </summary>
+          <div class="inspector-accordion-body files-accordion-body">
+            ${folderCtx.folders
+              .map(
+                (fg) => `
+                <div class="folder-group">
+                  <div class="folder-dir" title="${esc(fg.dir)}">${esc(fg.dir)}</div>
+                  <div class="file-rows">
+                    ${fg.files
+                      .map((entry) =>
+                        renderFileRow(entry.fullPath, entry.basename, entry.layer),
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `,
+              )
+              .join('')}
+          </div>
+        </details>
+      `;
+    }
 
     html += `<h4>Connected · ${neigh.size}</h4>${
       neigh.size
@@ -550,12 +1484,22 @@ export class ProjectMindUI {
         : '<p>No visible connections.</p>'
     }`;
 
-    html += `<div style="margin-top:18px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);font:10.5px var(--mono);color:#7e8ba3;letter-spacing:0.03em">Source · .yakscope/graph.json (${this.store.config.storageMode}-tracked · sample project)</div>`;
+    const sourceTag =
+      this.store.meta.mode === 'live'
+        ? `${this.store.meta.storageMode}-tracked · live`
+        : 'sample project';
+    html += `<div class="inspector-source">Source · .yakscope/graph.json (${esc(sourceTag)})</div>`;
 
     this.detailEl.innerHTML = html;
+    if (preserveScroll) {
+      this.detailEl.scrollTop = prevScroll;
+    }
 
     // Action bar
-    let actions = `<button type="button" class="primary action" id="attach">${svg('clip')}Attach context to chat</button>`;
+    const canAttach = this.adapter.canAttachContext?.() ?? true;
+    let actions = canAttach
+      ? `<button type="button" class="primary action" id="attach">${svg('clip')}Attach context to chat</button>`
+      : '';
     if (this.store.day < this.store.graph.maxDay) {
       actions += `<button type="button" class="action" id="today">Go to Day ${this.store.graph.maxDay} to edit</button>`;
     } else if (isFeat) {
@@ -571,11 +1515,96 @@ export class ProjectMindUI {
     }
     this.actionsEl.innerHTML = actions;
 
-    // Bind file highlight chips
+    // Bind Original Scope toggle on Feature platforms
+    if (isFeat) {
+      this.detailEl.querySelector('#toggle-original-scope')?.addEventListener('click', () => {
+        const next = !isOriginalScope;
+        this.store.setFeatureOriginalScope(snap.id, next);
+        this.adapter.onMutate?.({ type: 'set_original_scope', id: snap.id, originalScope: next });
+        this.notify(
+          next ? 'Marked as original scope' : 'Removed from original scope',
+          snap.title,
+        );
+      });
+    }
+
+    // Bind inline guardrail callout actions
+    if (entityGuardrail) {
+      this.detailEl.querySelector('#inspector-guardrail-action')?.addEventListener('click', () => {
+        this.handleGuardrailAction(entityGuardrail);
+      });
+      this.detailEl.querySelector('#inspector-guardrail-snooze')?.addEventListener('click', () => {
+        this.store.snoozeGuardrail(entityGuardrail.snoozeKey);
+        this.notify('Tip snoozed', 'Hidden for 7 days. Restore anytime in Settings.');
+      });
+    }
+
+    // Bind file highlight chips & open-in-pane buttons
+    this.detailEl.querySelector<HTMLSelectElement>('#feature-select')?.addEventListener('change', (e) => {
+      const sel = e.currentTarget as HTMLSelectElement;
+      const val = sel.value;
+      if (val === '__new__') {
+        sel.value = isFeat ? '' : (snap.featureId ?? '');
+        this.openModal(
+          'New feature group',
+          `
+            <p>Create a new platform to organize related conversations.</p>
+            <form id="new-feature-form">
+              <label for="new-feat-title" class="field-label">Feature title</label>
+              <input id="new-feat-title" class="field" placeholder="e.g. Auth & Billing" required maxlength="60" autocomplete="off" />
+              <label for="new-feat-role" class="field-label">Role</label>
+              <select id="new-feat-role" class="field">
+                <option value="feature" selected>Feature</option>
+                <option value="pillar">Roadmap Pillar</option>
+                <option value="spike">Experiment</option>
+                <option value="decision">Architecture</option>
+                <option value="bugfix">Bugfix</option>
+              </select>
+              <div class="row" style="gap:8px;margin-top:6px">
+                <button type="button" class="action" id="new-feat-cancel">Cancel</button>
+                <button type="submit" class="primary action">Create</button>
+              </div>
+            </form>
+          `,
+        );
+        const input = this.modalEl.querySelector<HTMLInputElement>('#new-feat-title')!;
+        input.focus();
+        this.modalEl.querySelector('#new-feat-cancel')?.addEventListener('click', () => this.modalEl.close());
+        this.modalEl.querySelector('#new-feature-form')?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const title = input.value.trim();
+          const fRole = this.modalEl.querySelector<HTMLSelectElement>('#new-feat-role')!.value as NodeRole;
+          if (!title) return;
+          this.modalEl.close();
+          this.adapter.onMutate?.({ type: 'create_feature', title, role: fRole });
+          this.notify('Feature created', title);
+        });
+        return;
+      }
+      const nextFeatureId = val || null;
+      this.adapter.onMutate?.({ type: 'assign_feature', id: entity.id, featureId: nextFeatureId });
+      this.notify('Updated feature group', nextFeatureId ? 'Moved station to feature platform.' : 'Marked as standalone.');
+    });
+
+    this.detailEl.querySelectorAll<HTMLButtonElement>('[data-area-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const areaName = btn.dataset.areaFilter!;
+        this.activeAreaFilter = this.activeAreaFilter === areaName ? null : areaName;
+        this.renderInspector(entity, true);
+      });
+    });
+
     this.detailEl.querySelectorAll<HTMLButtonElement>('[data-file]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const f = btn.dataset.file!;
         this.store.setHighlightedFile(f);
+      });
+    });
+    this.detailEl.querySelectorAll<HTMLButtonElement>('[data-open-file]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const f = btn.dataset.openFile!;
+        this.adapter.onOpenFile?.(f);
       });
     });
 
@@ -592,12 +1621,18 @@ export class ProjectMindUI {
 
     this.actionsEl.querySelector('#revive')?.addEventListener('click', () => {
       const updated = this.store.reviveConversation(entity.id);
-      if (updated) this.notify('Branch revived', updated.gitBranch);
+      if (updated) {
+        this.notify('Branch revived', updated.gitBranch);
+        this.adapter.onMutate?.({ type: 'revive', id: entity.id });
+      }
     });
 
     this.actionsEl.querySelector('#promote')?.addEventListener('click', () => {
       const updated = this.store.promoteConversation(entity.id);
-      if (updated) this.notify('Promoted to core', `${updated.title} elevated.`);
+      if (updated) {
+        this.notify('Promoted to core', `${updated.title} elevated.`);
+        this.adapter.onMutate?.({ type: 'promote', id: entity.id });
+      }
     });
 
     this.actionsEl.querySelector('#kill')?.addEventListener('click', () => {
@@ -627,46 +1662,60 @@ export class ProjectMindUI {
         this.store.killConversation(entity.id, note);
         this.modalEl.close();
         this.notify(`Pruned · ${entity.title}`, note);
+        this.adapter.onMutate?.({ type: 'kill', id: entity.id, tombstone: note });
       });
     });
 
     this.actionsEl.querySelector('#spawn')?.addEventListener('click', () => {
-      this.openModal(
-        'Branch new conversation',
-        `
-          <p>Spawn a new Antigravity conversation linked from “${esc(entity.title)}” and move the <em>You Are Here</em> beacon to it.</p>
-          <form id="branch-form">
-            <label for="branch-title" class="field-label">Conversation title</label>
-            <input id="branch-title" class="field" placeholder="e.g. Add airport shuttle split" required maxlength="80" autocomplete="off" />
-            <label for="branch-role" class="field-label">Node role</label>
-            <select id="branch-role" class="field">
-              <option value="spike" selected>Experiment / Spike</option>
-              <option value="feature">Feature</option>
-              <option value="decision">Architecture Decision</option>
-              <option value="bugfix">Bugfix</option>
-              <option value="pillar">Roadmap Pillar</option>
-            </select>
-            <div class="row" style="gap:8px;margin-top:6px">
-              <button type="button" class="action" id="branch-back">Cancel</button>
-              <button type="submit" class="primary action">Spawn Branch</button>
-            </div>
-          </form>
-        `,
-      );
-      const titleInput = this.modalEl.querySelector<HTMLInputElement>('#branch-title')!;
-      titleInput.focus();
-      this.modalEl.querySelector('#branch-back')?.addEventListener('click', () => {
-        this.modalEl.close();
-      });
-      this.modalEl.querySelector('#branch-form')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const roleVal = this.modalEl.querySelector<HTMLSelectElement>('#branch-role')!.value as NodeRole;
-        const created = this.store.branchConversation(entity.id, titleInput.value, roleVal);
-        this.modalEl.close();
-        if (created) {
-          this.notify('Live branch created', `${created.gitBranch}\nBeacon moved to "${created.title}".`);
-        }
-      });
+      this.openBranchModal(entity, '', 'spike');
+    });
+  }
+
+  private openBranchModal(parent: MapEntity, prefillTitle: string, defaultRole: NodeRole): void {
+    this.openModal(
+      'Branch new conversation',
+      `
+        <p>Spawn a new Antigravity conversation linked from “${esc(parent.title)}” and move the <em>You Are Here</em> beacon to it.</p>
+        <form id="branch-form">
+          <label for="branch-title" class="field-label">Conversation title</label>
+          <input id="branch-title" class="field" placeholder="e.g. Add airport shuttle split" value="${esc(prefillTitle)}" required maxlength="80" autocomplete="off" />
+          <label for="branch-role" class="field-label">Node role</label>
+          <select id="branch-role" class="field">
+            <option value="spike"${defaultRole === 'spike' ? ' selected' : ''}>Experiment / Spike</option>
+            <option value="feature"${defaultRole === 'feature' ? ' selected' : ''}>Feature</option>
+            <option value="decision"${defaultRole === 'decision' ? ' selected' : ''}>Architecture Decision</option>
+            <option value="bugfix"${defaultRole === 'bugfix' ? ' selected' : ''}>Bugfix</option>
+            <option value="pillar"${defaultRole === 'pillar' ? ' selected' : ''}>Roadmap Pillar</option>
+          </select>
+          <div class="row" style="gap:8px;margin-top:6px">
+            <button type="button" class="action" id="branch-back">Cancel</button>
+            <button type="submit" class="primary action">Spawn Branch</button>
+          </div>
+        </form>
+      `,
+    );
+    const titleInput = this.modalEl.querySelector<HTMLInputElement>('#branch-title')!;
+    titleInput.focus();
+    titleInput.select();
+    this.modalEl.querySelector('#branch-back')?.addEventListener('click', () => {
+      this.modalEl.close();
+    });
+    this.modalEl.querySelector('#branch-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const roleVal = this.modalEl.querySelector<HTMLSelectElement>('#branch-role')!.value as NodeRole;
+      const branchTitle = titleInput.value;
+      this.modalEl.close();
+      if (this.adapter.mode === 'mcp-app' && this.adapter.onBranch) {
+        this.notify('Spawning branch…', branchTitle);
+        Promise.resolve(this.adapter.onBranch(parent.id, branchTitle, roleVal)).catch((err) => {
+          this.notify('Branch failed', err instanceof Error ? err.message : String(err));
+        });
+        return;
+      }
+      const created = this.store.branchConversation(parent.id, branchTitle, roleVal);
+      if (created) {
+        this.notify('Live branch created', `${created.gitBranch}\nBeacon moved to "${created.title}".`);
+      }
     });
   }
 
@@ -725,12 +1774,16 @@ export class ProjectMindUI {
     this.openModal(
       'Reading the map',
       `
-        <p>Each machined station represents a conversation. Extruded frosted glass platforms group features. <b>Height encodes maturity</b>: shipped and promoted work rises higher; decaying or killed branches sink toward the datum grid.</p>
+        <p>Each station represents a conversation, grouped inside feature platforms. Switch styles anytime from the palette icon in the header: <b>Midnight</b> (dark 3D glass), <b>Alpine Topo</b> (daylight 3D contours), or <b>Pocket Transit</b> (flat 2D metro diagram).</p>
+        <h4>Height &amp; state</h4>
+        <p>In 3D styles, shipped and promoted work rises higher while decaying or killed branches sink toward the datum grid. In 2D Pocket Transit, hierarchy reads through solid vs. hollow station rings and rail buffer-stops.</p>
         <h4>Connections</h4>
-        <p>Thick glowing rails trace lineage and strong dependencies. Dashed ice-blue arcs with an interchange ring indicate shared files. Hover any rail to preview its coupling and filenames.</p>
+        <p>Solid rails trace lineage and strong dependencies. Dashed lines with a crossing diamond or interchange pill indicate shared files. Hover any line to preview its coupling and filenames.</p>
         <h4>Explore</h4>
-        <p>Click any role in the bottom legend to filter. Click any file inside the Inspector to highlight every conversation touching that file. Drag to orbit, right-drag to pan, scroll to zoom.</p>
+        <p>Click any role in the bottom legend to filter. Click any file inside the Inspector to highlight every conversation touching that file. Drag to orbit (or pan in 2D), right-drag to pan, scroll to zoom.</p>
         <p><kbd>/</kbd> Search &nbsp; <kbd>F</kbd> Fit &nbsp; <kbd>Esc</kbd> Close</p>
+        <h4>Guardrails &amp; scope</h4>
+        <p>The top strip stays quiet when your workspace is healthy and only surfaces actionable risks (save points, file collisions, sprawling chats, or stalled branches). Click any pill for a plain-English hint and safe agent handoff, snooze it for 7 days, or toggle <b>Guardrails</b> on/off anytime from Settings (tune icon). Open the workspace menu in the top-left header to check Scope Balance between original roadmap items and new ideas.</p>
         <h4>Replay &amp; schema</h4>
         <p><strong>Daytrip</strong> is a sample project loaded from <code class="mono">.yakscope/graph.json</code>. Day 19 kills the live flight tracker; Day 21 promotes rainy-day backup plans. Edits on Day 28 are sandboxed locally. Opens right inside your existing coding workspace (Antigravity, Claude Code, Codex, or your IDE), not a separate tool.</p>
       `,
@@ -748,7 +1801,11 @@ export class ProjectMindUI {
   };
 
   private onDocumentPointerDown = (e: PointerEvent): void => {
-    if (!(e.target as HTMLElement | null)?.closest('.pop, #tune, #project')) {
+    if (
+      !(e.target as HTMLElement | null)?.closest(
+        '.pop, #tune, #project, #mode-trigger, #theme-trigger, #theme-coach',
+      )
+    ) {
       this.togglePopover();
     }
   };
@@ -756,12 +1813,21 @@ export class ProjectMindUI {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (this.modalEl.open || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape') {
-      if (!this.toastEl.hidden) {
+      if (this.themeCoachEl && !this.themeCoachEl.hidden) {
+        this.dismissThemeCoach();
+      } else if (!this.toastEl.hidden) {
         this.toastEl.hidden = true;
-      } else if (!this.decayPop.hidden || !this.browsePop.hidden) {
+      } else if (
+        !this.decayPop.hidden ||
+        !this.browsePop.hidden ||
+        !this.modePop.hidden ||
+        (this.themePop && !this.themePop.hidden)
+      ) {
         this.togglePopover();
       } else if (this.store.highlightedFile) {
         this.store.setHighlightedFile(null);
+      } else if (this.store.activeLens) {
+        this.store.setActiveLens(null);
       } else {
         this.store.setSelected(null);
       }
@@ -775,12 +1841,35 @@ export class ProjectMindUI {
   };
 
   private bindEvents(): void {
-    // Granularity segmented switch
-    $('modes').addEventListener('click', (e) => {
+    // Map-style theme dropdown popover + first-launch tooltip
+    this.themeTriggerBtn?.addEventListener('click', () => {
+      this.dismissThemeCoach();
+      this.togglePopover('themes');
+    });
+    this.themeCoachCloseBtn?.addEventListener('click', () => {
+      this.dismissThemeCoach();
+    });
+    this.themePop?.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.theme as
+        | MapTheme
+        | undefined;
+      if (t) {
+        this.dismissThemeCoach();
+        this.store.setTheme(t, true);
+        this.togglePopover();
+      }
+    });
+
+    // View-mode dropdown popover
+    this.modeTriggerBtn?.addEventListener('click', () => this.togglePopover('modes'));
+    this.modePop.addEventListener('click', (e) => {
       const m = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.mode as
         | ViewGranularity
         | undefined;
-      if (m) this.store.setMode(m);
+      if (m) {
+        this.store.setMode(m);
+        this.togglePopover();
+      }
     });
 
     // Interactive legend role filtering
@@ -795,69 +1884,120 @@ export class ProjectMindUI {
       this.store.setHighlightedFile(null);
     });
 
+    // Top-HUD Attention Strip click delegation
+    this.attentionStripEl?.addEventListener('click', (e) => {
+      const lens = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-lens]')
+        ?.dataset.lens as AttentionLens | undefined;
+      if (lens) {
+        this.store.setActiveLens(lens);
+      }
+    });
+
     // Top bar actions
     $('project').addEventListener('click', () => this.togglePopover('browse'));
     $('tune').addEventListener('click', () => this.togglePopover('decay'));
     $('search').addEventListener('click', () => this.openSearch());
     $('help').addEventListener('click', () => this.openHelp());
-    this.chatSplitBtn.addEventListener('click', () => {
-      this.setChatSplit(!this.explorerEl.classList.contains('is-split'));
-    });
-    $('chat-pane-close').addEventListener('click', () => this.setChatSplit(false));
-    this.chatPane.querySelectorAll<HTMLButtonElement>('[data-env]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const env = btn.dataset.env as PreviewEnv;
-        const preset = ENV_PRESETS[env];
-        if (!preset) return;
-        this.chatPane.querySelectorAll<HTMLButtonElement>('[data-env]').forEach((other) => {
-          const active = other === btn;
-          other.classList.toggle('is-active', active);
-          other.setAttribute('aria-pressed', String(active));
+    this.syncBtn?.addEventListener('click', () => {
+      if (!this.adapter.onSync || !this.syncBtn) return;
+      this.syncBtn.classList.add('is-syncing');
+      Promise.resolve(this.adapter.onSync())
+        .then(() => {
+          this.notify('Workspace synced', `${this.store.config.projectName} · ${this.store.graph.conversations.length} conversations`);
+        })
+        .catch((err) => {
+          this.notify('Sync failed', err instanceof Error ? err.message : String(err));
+        })
+        .finally(() => {
+          this.syncBtn?.classList.remove('is-syncing');
         });
-        this.chatCmdCode.textContent = preset.cmd;
-        this.chatInput.placeholder = preset.placeholder;
-      });
     });
-    this.chatForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = this.chatInput.value.trim();
-      const pillNames = this.attachedPills.map((p) => p.title);
-      if (!text && !pillNames.length) return;
+    if (this.chatSplitBtn && this.chatPane && this.chatForm && this.chatInput && this.chatMessages && this.chatCmdCode) {
+      this.chatSplitBtn.addEventListener('click', () => {
+        this.setChatSplit(!this.explorerEl.classList.contains('is-split'));
+      });
+      document.getElementById('chat-pane-close')?.addEventListener('click', () => this.setChatSplit(false));
+      this.chatPane.querySelectorAll<HTMLButtonElement>('[data-env]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const env = btn.dataset.env as PreviewEnv;
+          const preset = ENV_PRESETS[env];
+          if (!preset || !this.chatCmdCode || !this.chatInput) return;
+          this.chatPane!.querySelectorAll<HTMLButtonElement>('[data-env]').forEach((other) => {
+            const active = other === btn;
+            other.classList.toggle('is-active', active);
+            other.setAttribute('aria-pressed', String(active));
+          });
+          this.chatCmdCode.textContent = preset.cmd;
+          this.chatInput.placeholder = preset.placeholder;
+        });
+      });
+      this.chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!this.chatInput || !this.chatMessages) return;
+        const text = this.chatInput.value.trim();
+        const pillNames = this.attachedPills.map((p) => p.title);
+        if (!text && !pillNames.length) return;
 
-      const userBubble = document.createElement('div');
-      userBubble.className = 'chat-msg is-user';
-      userBubble.innerHTML =
-        (pillNames.length
-          ? `<div class="chat-msg-pills">${pillNames.map((n) => `<span>${esc(n)}</span>`).join('')}</div>`
-          : '') + esc(text || 'Continue using the attached context.');
-      this.chatMessages.appendChild(userBubble);
+        const userBubble = document.createElement('div');
+        userBubble.className = 'chat-msg is-user';
+        userBubble.innerHTML =
+          (pillNames.length
+            ? `<div class="chat-msg-pills">${pillNames.map((n) => `<span>${esc(n)}</span>`).join('')}</div>`
+            : '') + esc(text || 'Continue using the attached context.');
+        this.chatMessages.appendChild(userBubble);
 
-      const agentBubble = document.createElement('div');
-      agentBubble.className = 'chat-msg is-agent';
-      agentBubble.innerHTML = pillNames.length
-        ? `Got it. Using context from <strong>${esc(pillNames.join(', '))}</strong> (demo preview).`
-        : 'Demo preview: click any station in YakScope and hit <strong>Attach context to chat</strong> to see it land right here.';
-      this.chatMessages.appendChild(agentBubble);
+        const agentBubble = document.createElement('div');
+        agentBubble.className = 'chat-msg is-agent';
+        agentBubble.innerHTML = pillNames.length
+          ? `Got it. Using context from <strong>${esc(pillNames.join(', '))}</strong> (demo preview).`
+          : 'Demo preview: click any station in YakScope and hit <strong>Attach context to chat</strong> to see it land right here.';
+        this.chatMessages.appendChild(agentBubble);
 
-      this.chatInput.value = '';
-      this.attachedPills = [];
-      this.renderChatPills();
-      this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+        this.chatInput.value = '';
+        this.attachedPills = [];
+        this.renderChatPills();
+        this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+      });
+    }
+    this.subagentsBtn?.addEventListener('click', () => {
+      this.store.setShowSubagents(!this.store.showSubagents);
     });
     this.gravesBtn.addEventListener('click', () => {
       this.store.setShowGraves(!this.store.showGraves);
     });
+    this.guardrailsToggleBtn?.addEventListener('click', () => {
+      this.store.setShowGuardrails(!this.store.showGuardrails);
+    });
 
-    // Decay sliders
+    // Decay sliders (live preview on input, persist on change)
     this.idleInput.addEventListener('input', () => {
       const d = Number(this.idleInput.value);
-      this.store.setDecay(d, Math.max(this.store.ghostDays, d + 1));
+      const g = Math.max(this.store.ghostDays, d + 1);
+      this.store.setDecay(d, g);
+    });
+    this.idleInput.addEventListener('change', () => {
+      const d = Number(this.idleInput.value);
+      const g = Math.max(this.store.ghostDays, d + 1);
+      this.adapter.onMutate?.({ type: 'set_decay', dormantAfterDays: d, ghostAfterDays: g });
     });
     this.fadeInput.addEventListener('input', () => {
       const g = Number(this.fadeInput.value);
-      this.store.setDecay(Math.min(this.store.dormantDays, g - 1), g);
+      const d = Math.min(this.store.dormantDays, g - 1);
+      this.store.setDecay(d, g);
     });
-    $('resetDecay').addEventListener('click', () => this.store.resetDecay());
+    this.fadeInput.addEventListener('change', () => {
+      const g = Number(this.fadeInput.value);
+      const d = Math.min(this.store.dormantDays, g - 1);
+      this.adapter.onMutate?.({ type: 'set_decay', dormantAfterDays: d, ghostAfterDays: g });
+    });
+    $('resetDecay').addEventListener('click', () => {
+      this.store.resetDecay();
+      this.adapter.onMutate?.({ type: 'reset_decay' });
+    });
+    this.resetSnoozesBtn?.addEventListener('click', () => {
+      this.store.clearSnoozes();
+      this.notify('Snoozed tips restored', 'Active guardrails are visible again.');
+    });
 
     // Navigation rail
     $('locate').addEventListener('click', () => {
@@ -922,6 +2062,8 @@ export class ProjectMindUI {
   public dispose(): void {
     this.stopReplay();
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    if (this.coachShowTimer !== null) clearTimeout(this.coachShowTimer);
+    if (this.coachHideTimer !== null) clearTimeout(this.coachHideTimer);
     this.unsubscribe();
     document.removeEventListener('click', this.onDocumentClick);
     document.removeEventListener('pointerdown', this.onDocumentPointerDown);

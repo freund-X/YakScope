@@ -458,7 +458,7 @@ export class YakScopeLanding {
   private mountHerdPreview(): void {
     const canvas = this.root.querySelector<HTMLCanvasElement>('#herd-preview-canvas');
     if (!canvas) return;
-    const previewStore = new ProjectMindStore();
+    const previewStore = new ProjectMindStore({ theme: 'midnight' });
     this.previewScene = new ArchitecturalTransitScene(
       canvas,
       previewStore,

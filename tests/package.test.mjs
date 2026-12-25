@@ -85,8 +85,12 @@ test('buildReleasePackage creates valid POSIX zip, checksum, and working install
       assert.equal(names.has(expected), true, `Missing ZIP entry: ${expected}`);
     }
 
-    // Extract with bsdtar (built-in on Windows/macOS/Linux)
-    execFileSync('tar', ['-xf', pkg.archivePath, '-C', extractDir], { stdio: 'pipe' });
+    // Extract with bsdtar on Windows, unzip on Linux/macOS (GNU tar cannot extract .zip)
+    if (process.platform === 'win32') {
+      execFileSync('tar', ['-xf', pkg.archivePath, '-C', extractDir], { stdio: 'pipe' });
+    } else {
+      execFileSync('unzip', ['-q', pkg.archivePath, '-d', extractDir], { stdio: 'pipe' });
+    }
     const installerPath = path.join(extractDir, 'install.mjs');
     assert.equal(existsSync(installerPath), true);
 

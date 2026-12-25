@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en" data-nav-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>YakScope · You Stayed to Shave 17 Yaks</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -15 100 100' fill='%23171329'%3E%3Crect x='-8' y='-15' width='100' height='100' rx='26' fill='%23ffffff'/%3E%3Cpath d='M25 14Q16 15 13 9L10 1C2 4-1 20 11 27l11 5ZM59 14Q68 15 71 9l3-8c8 3 11 19-1 26l-11 5Z'/%3E%3Cpath d='M15 27C15 16 24 6 36 7l-3-5c7-1 12 0 16 5l7-3-1 6c8 1 14 9 14 17l12 2c-1 7-5 11-12 11 0 5 1 10 5 14l-10-2 2 7-9-1c-4 14-26 14-30 0l-9 1 2-7-10 2c4-5 5-10 5-14-7 0-11-4-12-11Z'/%3E%3Cpath d='M17 29q0-3 4-3h14q4 0 4 4l-1 7q-1 4-5 4h-8q-5 0-6-4Zm50 0q0-3-4-3H49q-4 0-4 4l1 7q1 4 5 4h8q5 0 6-4ZM39 30h6' fill='none' stroke='%23b09bff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath fill='%23fffdf5' d='M24 31h9v2c0 6-9 6-9 0zm27 0h9v2c0 6-9 6-9 0zM27 54c0-6 7-10 15-10s15 4 15 10-7 10-15 10-15-4-15-10Z'/%3E%3Cellipse cx='35' cy='53' rx='2.6' ry='3.6' transform='rotate(-25 35 53)'/%3E%3Cellipse cx='49' cy='53' rx='2.6' ry='3.6' transform='rotate(25 49 53)'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* Zero flash guard as first CSS rule */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #faf9ff;
+        color: #171329;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Smooth View Transition Curtain -->
+    <div id="view-curtain" class="yk-curtain" aria-hidden="true"></div>
+
+    <!-- ================================================================
+         VIEW 1: YAKSCOPE BRAND-TRUE FULL-BLEED LANDING PAGE
+         ================================================================ -->
+    <div id="landing-view">
+      <div class="yk-cursor" aria-hidden="true"></div>
+
+      <!-- Minimal Polarity-Aware Floating Navbar -->
+      <header class="yk-nav" aria-label="Primary navigation">
+        <a href="#top" class="yk-nav-brand" aria-label="YakScope home">
+          <img id="nav-yak-ink" class="yk-nav-mark yk-mark-light" alt="" width="34" height="28" />
+          <img id="nav-yak-tile" class="yk-nav-mark yk-mark-dark" alt="" width="30" height="30" />
+          <span>YakScope</span>
+        </a>
+
+        <button type="button" class="yk-btn yk-btn-sm yk-btn-primary" data-explore-trigger data-magnetic>
+          <span class="yk-btn-roll">
+            <span>Explore sample map</span>
+            <span aria-hidden="true">Explore sample map</span>
+          </span>
+        </button>
+      </header>
+
+      <main id="top">
+        <!-- SECTION 01: DAYLIGHT MEADOW INTERACTIVE YAK-SHAVING HERO -->
+        <section class="yk-hero" data-theme-section="light">
+          <img
+            id="hero-shaved-img"
+            class="yk-hero-photo"
+            alt="A freshly shaved Himalayan yak wearing violet glasses in a bright alpine meadow"
+            decoding="async"
+          />
+          <canvas
+            id="hero-shave-canvas"
+            class="yk-shave-canvas"
+            data-cursor-zone="Drag to shave"
+            aria-label="Interactive shaggy yak coat. Drag across the yak or click Shave the yak to reveal the shaved yak underneath."
+          ></canvas>
+          <canvas id="hero-tufts-canvas" class="yk-tufts-canvas" aria-hidden="true"></canvas>
+          <div class="yk-hero-scrim" aria-hidden="true"></div>
+
+          <div class="yk-hero-inner">
+            <div class="yk-hero-copy">
+              <p class="yk-eyebrow yk-hero-enter">
+                <span class="yk-dot-violet" aria-hidden="true"></span>
+                YakScope · Visual build map
+              </p>
+
+              <h1 class="yk-hero-title yk-hero-enter">
+                <span class="yk-line-mask">You came to ship.</span>
+                <span class="yk-line-mask">You stayed to</span>
+                <span class="yk-line-mask">
+                  <em class="yk-accent-text">
+                    shave
+                    <span class="yk-odo-wrap">
+                      <span class="yk-odometer" aria-hidden="true">
+                        <span class="yk-odo-slot">
+                          <span class="yk-odo-strip" data-digit="1">
+                            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+                          </span>
+                        </span>
+                        <span class="yk-odo-slot">
+                          <span class="yk-odo-strip" data-digit="7">
+                            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+                          </span>
+                        </span>
+                      </span>
+                      <span class="yk-sr-only">17</span>
+                    </span>
+                    yaks.
+                  </em>
+                </span>
+              </h1>
+
+              <p class="yk-hero-sub yk-hero-enter">
+                A visual map of your AI build. Summoned right inside your coding agent or IDE, not another app to babysit.
+              </p>
+
+              <div class="yk-hero-actions yk-hero-enter">
+                <button type="button" class="yk-btn yk-btn-primary" data-explore-trigger data-magnetic>
+                  <span class="yk-btn-roll">
+                    <span>Explore sample map</span>
+                    <span aria-hidden="true">Explore sample map</span>
+                  </span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </button>
+
+                <button type="button" id="shave-toggle-btn" class="yk-btn yk-btn-ghost" aria-live="polite">
+                  <svg id="shave-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 6l12 12M6 18L18 6" opacity="0" />
+                    <circle cx="6" cy="6" r="3" />
+                    <circle cx="6" cy="18" r="3" />
+                    <path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12" />
+                  </svg>
+                  <span id="shave-btn-label">Shave the yak</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Minimal Translucent Coat-Shaved Meter -->
+            <aside class="yk-scope-card yk-hero-enter" aria-label="Coat shaved progress">
+              <div class="yk-scope-metrics">
+                <div class="yk-scope-row">
+                  <span>Coat shaved</span>
+                  <strong id="shave-pct">0%</strong>
+                </div>
+                <div class="yk-scope-bar">
+                  <span id="shave-bar-fill"></span>
+                </div>
+                <p id="scope-mood" class="yk-scope-mood">Just a 5-min tweak.</p>
+              </div>
+            </aside>
+          </div>
+
+          <!-- Seamless Full-Bleed Accent Ticker Ribbon -->
+          <div class="yk-ticker" aria-hidden="true">
+            <div class="yk-ticker-track">
+              <div class="yk-ticker-group">
+                <span>Less yak shaving</span><i>◆</i>
+                <b>MORE SHIPPING</b><i>◆</i>
+                <span>23:58 git revert. please.</span><i>◆</i>
+                <b>SHOW SHARED FILES</b><i>◆</i>
+                <span>Attach context to chat</span><i>◆</i>
+                <b>UNDO HAIRCUT</b><i>◆</i>
+                <span>Frequently shaved questions</span><i>◆</i>
+              </div>
+              <div class="yk-ticker-group">
+                <span>Less yak shaving</span><i>◆</i>
+                <b>MORE SHIPPING</b><i>◆</i>
+                <span>23:58 git revert. please.</span><i>◆</i>
+                <b>SHOW SHARED FILES</b><i>◆</i>
+                <span>Attach context to chat</span><i>◆</i>
+                <b>UNDO HAIRCUT</b><i>◆</i>
+                <span>Frequently shaved questions</span><i>◆</i>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 02: 23:58 MIDNIGHT YARN TANGLE (PINNED DETOUR STORY) -->
+        <section id="section-night" class="yk-night-stage" data-theme-section="dark">
+          <img
+            id="night-yak-img"
+            class="yk-night-photo"
+            alt="The yak wearing violet glasses tangled in yarn next to a lantern and stack of coffee mugs under a starry midnight sky"
+            decoding="async"
+          />
+          <div class="yk-night-scrim" aria-hidden="true"></div>
+
+          <div class="yk-night-grid">
+            <div class="yk-night-spacer" aria-hidden="true"></div>
+
+            <div class="yk-night-content">
+              <div class="yk-night-top">
+                <span class="yk-eyebrow yk-eyebrow-dark">23:58 · How one prompt becomes a herd</span>
+                <div class="yk-yak-counter" aria-live="polite">
+                  <span>YAK</span>
+                  <strong id="yk-yak-num">01</strong>
+                  <span class="yk-muted-dark">/ 17</span>
+                </div>
+              </div>
+
+              <div class="yk-shave-svg-wrap">
+                <svg
+                  class="yk-shave-svg"
+                  viewBox="0 0 760 270"
+                  fill="none"
+                  preserveAspectRatio="xMidYMid meet"
+                  aria-label="Branching path showing one simple ticket splitting into a trip card redesign, dead-end flight tracker, and shipped rainy-day backup plans"
+                >
+                  <defs>
+                    <clipPath id="yk-deadend-clip">
+                      <rect id="yk-deadend-rect" x="340" y="130" width="270" height="130" />
+                    </clipPath>
+                  </defs>
+                  <!-- Main spine -->
+                  <path
+                    class="yk-shave-path"
+                    d="M28 138 C160 138 260 138 400 138 C530 138 620 138 730 138"
+                    stroke="#FAF9FF"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                  />
+                  <!-- Beat 2: Card redesign detour -->
+                  <path
+                    class="yk-shave-path"
+                    d="M168 138 C208 138 232 68 308 68 C384 68 412 138 456 138"
+                    stroke="#BBA2FF"
+                    stroke-width="2.6"
+                    stroke-linecap="round"
+                  />
+                  <!-- Beat 3: Dead-end flight tracker -->
+                  <path
+                    d="M348 138 C392 138 416 216 490 216 L596 216"
+                    stroke="#8B94AD"
+                    stroke-width="2.2"
+                    stroke-dasharray="6 6"
+                    stroke-linecap="round"
+                    clip-path="url(#yk-deadend-clip)"
+                  />
+                  <!-- Beat 4: Shipped rainy-day plans -->
+                  <path
+                    class="yk-shave-path"
+                    d="M462 138 C508 138 536 46 616 46 C684 46 700 138 728 138"
+                    stroke="#ACD7FF"
+                    stroke-width="2.8"
+                    stroke-linecap="round"
+                  />
+
+                  <g class="yk-shave-node">
+                    <circle cx="54" cy="138" r="8" fill="#FAF9FF" />
+                    <text x="54" y="170" text-anchor="middle" fill="#FAF9FF" font-family="Space Mono, monospace" font-size="11">01 · DARK MODE</text>
+                  </g>
+                  <g class="yk-shave-node">
+                    <circle cx="308" cy="68" r="8" fill="#BBA2FF" />
+                    <text x="308" y="42" text-anchor="middle" fill="#BBA2FF" font-family="Space Mono, monospace" font-size="11">05 · CARD REDESIGN</text>
+                  </g>
+                  <g class="yk-shave-node">
+                    <circle cx="596" cy="216" r="8" fill="#090C15" stroke="#8B94AD" stroke-width="2.5" />
+                    <line x1="592" y1="212" x2="600" y2="220" stroke="#8B94AD" stroke-width="2" />
+                    <line x1="600" y1="212" x2="592" y2="220" stroke="#8B94AD" stroke-width="2" />
+                    <text x="564" y="248" text-anchor="middle" fill="#A0A8BD" font-family="Space Mono, monospace" font-size="11">12 · KILLED (FLIGHTS)</text>
+                  </g>
+                  <g class="yk-shave-node">
+                    <circle cx="616" cy="46" r="8" fill="#ACD7FF" />
+                    <text x="616" y="22" text-anchor="middle" fill="#ACD7FF" font-family="Space Mono, monospace" font-size="11">17 · RAINY-DAY PLANS</text>
+                    <circle cx="728" cy="138" r="9" fill="#662BDF" stroke="#FAF9FF" stroke-width="2" />
+                  </g>
+                </svg>
+              </div>
+
+              <div class="yk-beats" aria-label="Detour timeline">
+                <article class="yk-beat is-active">
+                  <span class="yk-beat-tag">Yak 01 · 09:14</span>
+                  <h2>“Just add a <em>dark mode</em> toggle.”</h2>
+                </article>
+                <article class="yk-beat">
+                  <span class="yk-beat-tag">Yak 05 · 14:40</span>
+                  <h2>“Wait, let’s redesign the <em>whole trip card</em> first.”</h2>
+                </article>
+                <article class="yk-beat">
+                  <span class="yk-beat-tag">Yak 12 · 21:05</span>
+                  <h2>“Maybe we should also build a <em>live flight tracker?</em>”</h2>
+                </article>
+                <article class="yk-beat">
+                  <span class="yk-beat-tag">Yak 17 · 23:58</span>
+                  <h2>git revert. please. <em>Killed flight tracker. Shipped rainy-day plans.</em></h2>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 03: FULL-BLEED LIVE 3D SAMPLE MAP -->
+        <section id="section-herd" class="yk-herd-stage" data-theme-section="dark">
+          <canvas
+            id="herd-preview-canvas"
+            class="yk-herd-canvas"
+            data-cursor-zone="Drag to orbit"
+            aria-label="Full-bleed interactive 3D map of the Daytrip sample project in YakScope"
+          ></canvas>
+          <div class="yk-herd-scrim" aria-hidden="true"></div>
+
+          <div class="yk-herd-overlay-top">
+            <span class="yk-eyebrow yk-eyebrow-dark">
+              <span class="yk-dot-cyan" aria-hidden="true"></span>
+              Sample project · Daytrip · .yakscope/graph.json
+            </span>
+            <h2 class="yk-herd-title">
+              Shipped work rises.<br />
+              Unmerged yaks sink.<br />
+              <em>Dead ends keep their tombstones.</em>
+            </h2>
+            <div class="yk-chat-cue">
+              <code>&gt; "open yakscope"</code>
+              <span class="yk-chat-sep" aria-hidden="true">→</span>
+              <span>Opens beside your coding agent · click any node to pull context into your next prompt</span>
+            </div>
+          </div>
+
+          <div class="yk-herd-overlay-bottom">
+            <div class="yk-herd-legend">
+              <span><i style="background:#f6c56e"></i>Shipped · Elevated</span>
+              <span><i style="background:#63dff5"></i>Active · In Flight</span>
+              <span><i style="background:#8895ad"></i>Killed · Tombstoned</span>
+            </div>
+
+            <button type="button" class="yk-btn yk-btn-lilac" data-explore-trigger data-magnetic>
+              <span class="yk-btn-roll">
+                <span>Open full sample map</span>
+                <span aria-hidden="true">Open full sample map</span>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- SECTION 04: DAYLIGHT SHAVED PUNCHLINE CLOSER -->
+        <footer class="yk-closer" data-theme-section="light">
+          <img
+            id="closer-shaved-img"
+            class="yk-closer-photo"
+            alt="The shaved yak sitting beside piles of wool and a laptop in the sunny alpine meadow"
+            decoding="async"
+          />
+          <div class="yk-closer-scrim" aria-hidden="true"></div>
+
+          <div class="yk-closer-inner">
+            <p class="yk-closer-strip">
+              OPENS INSIDE YOUR CODING WORKSPACE <i>·</i> ANTIGRAVITY <i>·</i> CLAUDE CODE <i>·</i> CODEX <i>·</i> YOUR IDE
+            </p>
+
+            <h2 class="yk-closer-title">
+              Less yak shaving.<br />
+              <em>More shipping.</em>
+            </h2>
+
+            <button type="button" class="yk-btn yk-btn-primary" data-explore-trigger data-magnetic>
+              <span class="yk-btn-roll">
+                <span>Explore sample map</span>
+                <span aria-hidden="true">Explore sample map</span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="yk-mega-wrap" aria-hidden="true">
+            <div id="yk-mega-word" class="yk-mega-word">
+              <span>Y</span><span>a</span><span>k</span><span>S</span><span>c</span><span>o</span><span>p</span><span>e</span>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <!-- ================================================================
+         VIEW 2: FULL-SCREEN DARK 3D YAKSCOPE EXPLORER (#explore)
+         ================================================================ -->
+    <div id="explorer-view" hidden>
+      <!-- Simulated Existing Coding Agent Pane (open by default on desktop > 1090px) -->
+      <aside id="chat-pane" class="chat-pane" aria-label="Simulated coding agent conversation" data-lenis-prevent>
+        <div class="chat-head">
+          <div class="chat-head-title">
+            <span class="chat-dot" aria-hidden="true"></span>
+            <strong>Your Coding Agent</strong>
+          </div>
+          <button type="button" class="icon" id="chat-pane-close" title="Expand YakScope full-screen" aria-label="Hide coding agent pane">
+            <i data-icon="close"></i>
+          </button>
+        </div>
+
+        <div class="chat-env-bar" role="group" aria-label="Preview coding environment">
+          <button type="button" class="chat-env-btn is-active" data-env="antigravity" aria-pressed="true">Antigravity</button>
+          <button type="button" class="chat-env-btn" data-env="claude-code" aria-pressed="false">Claude Code</button>
+          <button type="button" class="chat-env-btn" data-env="codex" aria-pressed="false">Codex</button>
+          <button type="button" class="chat-env-btn" data-env="ide" aria-pressed="false">IDE</button>
+        </div>
+        <p class="chat-env-note">Your existing conversation · YakScope opens in the side pane →</p>
+
+        <div id="chat-messages" class="chat-messages" data-lenis-prevent>
+          <div class="chat-msg is-user">
+            Where did we leave off on receipt splitting? Did we touch <code>currency.ts</code>?
+          </div>
+          <div class="chat-msg is-cmd">
+            <code id="chat-cmd-code">&gt; open yakscope</code>
+          </div>
+          <div class="chat-msg is-agent">
+            Opened <strong>YakScope</strong> in your side pane, centered on <em>Simplify who owes whom</em>. Click any station and hit <strong>Attach context to chat</strong> to pull it into your next prompt.
+          </div>
+        </div>
+
+        <form id="chat-send-form" class="chat-composer" autocomplete="off">
+          <div id="chat-pills" class="chat-pills" hidden></div>
+          <div class="chat-input-row">
+            <input id="chat-input" type="text" placeholder="Message Antigravity..." aria-label="Message your coding agent" />
+            <button type="submit" id="chat-send-btn" title="Send demo message" aria-label="Send demo message">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </aside>
+
+      <div class="explorer-stage">
+      <header>
+        <div class="row">
+          <button id="explorer-home-btn" type="button" class="brand row" title="Back to YakScope overview">
+            <img id="explorer-yak-mark" class="brand-mark" alt="" width="28" height="28" />
+            YakScope
+          </button>
+          <span class="slash" aria-hidden="true">/</span>
+          <button id="project" type="button" title="Browse Daytrip sample project">
+            <span id="project-label">Daytrip</span>
+            <span class="sample-chip">Sample</span>
+            <i data-icon="down"></i>
+          </button>
+        </div>
+
+        <div class="group" id="modes" role="group" aria-label="Map granularity">
+          <button type="button" data-mode="hybrid" class="on"><i data-icon="layers"></i>Hybrid</button>
+          <button type="button" data-mode="conversations" title="Conversations only"><i data-icon="chat"></i>Conversations</button>
+          <button type="button" data-mode="features" title="Features only"><i data-icon="box"></i>Features</button>
+        </div>
+
+        <div class="toolrow">
+          <button
+            id="chat-split-btn"
+            type="button"
+            class="chat-split-btn"
+            aria-pressed="true"
+            title="Toggle simulated coding agent chat pane"
+          >
+            <i data-icon="chat"></i>
+            <span id="chat-split-label">Hide agent chat</span>
+          </button>
+          <span class="divider chat-split-divider" aria-hidden="true"></span>
+          <button
+            id="graves"
+            type="button"
+            class="toggle"
+            role="switch"
+            aria-checked="true"
+            aria-label="Graveyard"
+            title="Show killed and auto-ghosted conversations"
+          >
+            <svg class="ghost-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 21V10a7 7 0 0114 0v11l-4-3-3 3-3-3zM10 10v1m4-1v1" />
+            </svg>
+            Graveyard<span class="switch" aria-hidden="true"></span>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+          <button class="icon" type="button" id="tune" title="Auto-decay settings" aria-label="Auto-decay settings">
+            <i data-icon="tune"></i>
+          </button>
+          <button class="icon" type="button" id="help" title="Map guide" aria-label="Map guide">
+            <i data-icon="help"></i>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <canvas
+          id="map"
+          aria-label="Daytrip sample project 3D transit map. Drag to orbit, scroll to zoom, or press slash to search."
+        ></canvas>
+
+        <div class="hud">
+          <div class="hud-left">
+            <div class="stats" id="stats"></div>
+            <button type="button" id="file-filter-pill" class="file-filter-pill" hidden title="Clear file highlight">
+              <span class="file-dot" aria-hidden="true"></span>
+              <code id="file-filter-name"></code>
+              <i data-icon="close"></i>
+            </button>
+          </div>
+          <button id="search" type="button" aria-label="Search conversations and files">
+            <i data-icon="search"></i><span>Search map</span><kbd>/</kbd>
+          </button>
+        </div>
+
+        <div id="nav" class="group" aria-label="Camera controls">
+          <button id="locate" type="button" title="Go to current conversation" aria-label="Locate current conversation">
+            <i data-icon="locate"></i>
+          </button>
+          <button id="fit" type="button" title="Reset view (F)" aria-label="Reset view">
+            <i data-icon="fit"></i>
+          </button>
+          <hr />
+          <button id="plus" type="button" title="Zoom in" aria-label="Zoom in">
+            <i data-icon="plus"></i>
+          </button>
+          <button id="minus" type="button" title="Zoom out" aria-label="Zoom out">
+            <i data-icon="minus"></i>
+          </button>
+        </div>
+
+        <div id="base">
+          <div class="legend" id="legend" role="group" aria-label="Filter by node role"></div>
+          <div class="hints row">
+            <i data-icon="orbit"></i>Drag to orbit<i>·</i><i data-icon="mouse"></i>Scroll to zoom
+          </div>
+        </div>
+
+        <div id="timeline" aria-label="Project timeline scrubber">
+          <button id="play" type="button" aria-label="Play timeline"></button>
+          <div id="daytext"></div>
+          <div id="scrub">
+            <div id="ticks"></div>
+            <input id="day" type="range" min="1" max="28" value="28" aria-label="Project day" />
+          </div>
+          <select id="speed" aria-label="Playback speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </div>
+
+        <aside id="drawer" aria-label="Inspector" aria-hidden="true" data-lenis-prevent>
+          <div class="between">
+            <span id="kind" class="eyebrow"></span>
+            <button class="icon" type="button" id="close" title="Close (Esc)" aria-label="Close inspector">
+              <i data-icon="close"></i>
+            </button>
+          </div>
+          <div id="detail" data-lenis-prevent></div>
+          <div id="actions"></div>
+        </aside>
+      </main>
+
+      <section id="decay" class="pop" hidden aria-label="Auto-decay settings" data-lenis-prevent>
+        <div class="between">
+          <h3>Auto-decay</h3>
+          <button class="small" type="button" id="resetDecay">Reset</button>
+        </div>
+        <p>Only unmerged branches sink in elevation and age with inactivity.</p>
+        <label for="idle">Dormant after <output id="idled"></output></label>
+        <input id="idle" type="range" min="1" max="26" value="6" />
+        <label for="fade">Auto-ghost after <output id="faded"></output></label>
+        <input id="fade" type="range" min="2" max="28" value="14" />
+        <p id="decayCount"></p>
+      </section>
+
+      <section class="pop" id="browse" hidden aria-label="Browse features" data-lenis-prevent></section>
+      <dialog id="modal" data-lenis-prevent></dialog>
+      <div role="status" aria-live="polite" id="toast" hidden></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

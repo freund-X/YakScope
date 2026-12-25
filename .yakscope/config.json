@@ -1,0 +1,13 @@
+{
+  "version": "0.4.0",
+  "tool": "YakScope",
+  "projectName": "Daytrip",
+  "projectTagline": "Sample Project · Collaborative Weekend Trip Planner",
+  "storageMode": "repo",
+  "defaultViewMode": "hybrid",
+  "decay": {
+    "dormantAfterDays": 6,
+    "ghostAfterDays": 14,
+    "requireUnmergedBranch": true
+  }
+}

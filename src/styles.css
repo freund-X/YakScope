@@ -144,6 +144,20 @@
   color: var(--snow);
 }
 
+#explorer-view .chat-env-btn.is-soon {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+#explorer-view .chat-env-soon-tag {
+  font-size: 10.5px;
+  color: var(--muted);
+  opacity: 0.72;
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
 #explorer-view .chat-env-note {
   margin: 0;
   padding: 7px 14px;

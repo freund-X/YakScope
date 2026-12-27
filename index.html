@@ -3,12 +3,169 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>YakScope · You Stayed to Shave 17 Yaks</title>
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -15 100 100' fill='%23171329'%3E%3Crect x='-8' y='-15' width='100' height='100' rx='26' fill='%23ffffff'/%3E%3Cpath d='M25 14Q16 15 13 9L10 1C2 4-1 20 11 27l11 5ZM59 14Q68 15 71 9l3-8c8 3 11 19-1 26l-11 5Z'/%3E%3Cpath d='M15 27C15 16 24 6 36 7l-3-5c7-1 12 0 16 5l7-3-1 6c8 1 14 9 14 17l12 2c-1 7-5 11-12 11 0 5 1 10 5 14l-10-2 2 7-9-1c-4 14-26 14-30 0l-9 1 2-7-10 2c4-5 5-10 5-14-7 0-11-4-12-11Z'/%3E%3Cpath d='M17 29q0-3 4-3h14q4 0 4 4l-1 7q-1 4-5 4h-8q-5 0-6-4Zm50 0q0-3-4-3H49q-4 0-4 4l1 7q1 4 5 4h8q5 0 6-4ZM39 30h6' fill='none' stroke='%23b09bff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath fill='%23fffdf5' d='M24 31h9v2c0 6-9 6-9 0zm27 0h9v2c0 6-9 6-9 0zM27 54c0-6 7-10 15-10s15 4 15 10-7 10-15 10-15-4-15-10Z'/%3E%3Cellipse cx='35' cy='53' rx='2.6' ry='3.6' transform='rotate(-25 35 53)'/%3E%3Cellipse cx='49' cy='53' rx='2.6' ry='3.6' transform='rotate(25 49 53)'/%3E%3C/svg%3E"
+    <title>YakScope — Visual Map of Your AI Coding Conversations &amp; Git Branches</title>
+    <meta
+      name="description"
+      content="YakScope is a free, local-first Antigravity plugin that visually maps your AI coding conversations, git branches, file collisions, and scope drift."
     />
+    <meta
+      name="keywords"
+      content="YakScope, Google Antigravity plugin, AI coding map, git branch visualization, conversation map, scope drift, shared file collisions, MCP App, yak shaving, developer tools"
+    />
+    <meta name="author" content="YakScope" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="theme-color" content="#FAF9FF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#090C15" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="https://yakscope.com/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="alternate" type="text/markdown" href="https://yakscope.com/llms.txt" title="YakScope LLM Summary" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="YakScope" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://yakscope.com/" />
+    <meta property="og:title" content="YakScope — Map the yaks you’ve shaved" />
+    <meta
+      property="og:description"
+      content="A free, local-first Antigravity plugin that visually maps your AI coding conversations, git branches, file collisions, and scope drift."
+    />
+    <meta property="og:image" content="https://yakscope.com/og-image.jpg" />
+    <meta property="og:image:secure_url" content="https://yakscope.com/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="YakScope mascot yak wearing violet glasses tangled in yarn at night beside a glowing branch map showing shipped work, detours, shared files, and dead ends"
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="YakScope — Map the yaks you’ve shaved" />
+    <meta
+      name="twitter:description"
+      content="A free, local-first Antigravity plugin that visually maps your AI coding conversations, git branches, file collisions, and scope drift."
+    />
+    <meta name="twitter:image" content="https://yakscope.com/og-image.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="YakScope mascot yak wearing violet glasses tangled in yarn at night beside a glowing branch map showing shipped work, detours, shared files, and dead ends"
+    />
+
+    <!-- Structured Data (SEO + AEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://yakscope.com/#website",
+            "url": "https://yakscope.com/",
+            "name": "YakScope",
+            "description": "Free, local-first Google Antigravity plugin that visually maps AI coding conversations, git branches, file collisions, and scope drift.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://yakscope.com/#webpage",
+            "url": "https://yakscope.com/",
+            "name": "YakScope — Visual Map of Your AI Coding Conversations & Git Branches",
+            "description": "YakScope is a free, local-first Antigravity plugin that visually maps your AI coding conversations, git branches, file collisions, and scope drift.",
+            "isPartOf": { "@id": "https://yakscope.com/#website" },
+            "primaryImageOfPage": {
+              "@type": "ImageObject",
+              "url": "https://yakscope.com/og-image.jpg",
+              "width": 1200,
+              "height": 630
+            },
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://yakscope.com/#software",
+            "name": "YakScope",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS, Linux, Windows",
+            "softwareVersion": "0.5.0",
+            "url": "https://yakscope.com/",
+            "downloadUrl": "https://yakscope.com/downloads/yakscope-antigravity-plugin-v0.5.0.zip",
+            "description": "A local-first Google Antigravity plugin that turns AI coding conversations and git branches into an interactive 3D and 2D build map.",
+            "image": "https://yakscope.com/og-image.jpg",
+            "sameAs": ["https://github.com/freund-X/YakScope"],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Interactive 3D and 2D build map of AI coding conversations and git branches",
+              "Antigravity MCP App running in the side pane and sidebar",
+              "Local lifecycle hooks tracking session starts, edited files, and git activity",
+              "Shared-file collision and scope drift detection",
+              "Three visual themes: Midnight, Alpine Topo, and Pocket Transit",
+              "Zero external telemetry and no account required"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://yakscope.com/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is YakScope?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "YakScope is a free, local-first Google Antigravity plugin that visually maps your AI coding conversations, git branches, shared-file collisions, and scope drift. It helps you trace a feature from its first prompt to the branch that shipped without losing track of detours or dead ends."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does YakScope work inside Google Antigravity?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "YakScope runs as an MCP App right inside the Antigravity side pane or sidebar. Ask \"Open YakScope\" or launch it from the side pane + menu, inspect your repository map alongside your chat, and click any station to pull context into your next prompt."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does YakScope send my code or chat transcripts to any external server?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. YakScope runs locally with zero external telemetry and requires no login or account. Session tracking and optional git correlation stay on your machine, with optional repo-tracked graph metadata stored in .yakscope/graph.json."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I install the early-access YakScope plugin?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Download the plugin zip from yakscope.com, extract it, and run ./install.sh on macOS/Linux, .\\install.ps1 on Windows PowerShell, or node install.mjs on any OS. You need Node.js 20+; Git is optional and enables branch, commit, and diff correlation."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What do the colors and elevation levels mean on the YakScope map?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Shipped work rises above the map so completed features stand out clearly, active or unmerged threads remain in flight, and killed dead ends sink down with tombstones. Shared-file highlights show when separate conversations edit the same files."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is YakScope free, and are other coding agents supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity is supported today, while support for Claude Code, Codex, and a standalone companion view is coming soon."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <style>
       /* Zero flash guard as first CSS rule */
       html,
@@ -41,12 +198,15 @@
           <span>YakScope</span>
         </a>
 
-        <button type="button" class="yk-btn yk-btn-sm yk-btn-primary" data-explore-trigger data-magnetic>
-          <span class="yk-btn-roll">
-            <span>Explore sample map</span>
-            <span aria-hidden="true">Explore sample map</span>
-          </span>
-        </button>
+        <div class="yk-nav-actions">
+          <a href="#section-download" class="yk-nav-link" data-scroll-to="#section-download">Get plugin</a>
+          <button type="button" class="yk-btn yk-btn-sm yk-btn-primary" data-explore-trigger data-magnetic>
+            <span class="yk-btn-roll">
+              <span><span class="yk-nav-full">Explore sample map</span><span class="yk-nav-short">Sample map</span></span>
+              <span aria-hidden="true"><span class="yk-nav-full">Explore sample map</span><span class="yk-nav-short">Sample map</span></span>
+            </span>
+          </button>
+        </div>
       </header>
 
       <main id="top">
@@ -101,7 +261,7 @@
               </h1>
 
               <p class="yk-hero-sub yk-hero-enter">
-                A visual map of your AI build. Summoned right inside your coding agent or IDE, not another app to babysit.
+                A visual map of your AI build. Runs right inside Antigravity today — follow every branch, detour, and dead end without babysitting another app.
               </p>
 
               <div class="yk-hero-actions yk-hero-enter">
@@ -125,6 +285,11 @@
                   <span id="shave-btn-label">Shave the yak</span>
                 </button>
               </div>
+
+              <a href="#section-download" class="yk-hero-early yk-hero-enter" data-scroll-to="#section-download">
+                <span class="yk-early-pill">Early access</span>
+                <span id="hero-release-note">Antigravity plugin v0.5.0 · Direct download ↓</span>
+              </a>
             </div>
 
             <!-- Minimal Translucent Coat-Shaved Meter -->
@@ -282,37 +447,64 @@
         </section>
 
         <!-- SECTION 03: FULL-BLEED LIVE 3D SAMPLE MAP -->
-        <section id="section-herd" class="yk-herd-stage" data-theme-section="dark">
-          <canvas
-            id="herd-preview-canvas"
-            class="yk-herd-canvas"
-            data-cursor-zone="Drag to orbit"
-            aria-label="Full-bleed interactive 3D map of the Daytrip sample project in YakScope"
-          ></canvas>
-          <div class="yk-herd-scrim" aria-hidden="true"></div>
+        <section id="section-herd" class="yk-herd-stage" data-theme-section="dark" data-map-theme="midnight">
+          <div class="yk-herd-viewport">
+            <canvas
+              id="herd-preview-canvas"
+              class="yk-herd-canvas"
+              data-cursor-zone="Drag to orbit"
+              aria-label="Full-bleed interactive 3D map of the Daytrip sample project in YakScope"
+            ></canvas>
+            <div class="yk-herd-scrim" aria-hidden="true"></div>
+          </div>
 
           <div class="yk-herd-overlay-top">
-            <span class="yk-eyebrow yk-eyebrow-dark">
-              <span class="yk-dot-cyan" aria-hidden="true"></span>
-              Sample project · Daytrip · .yakscope/graph.json
-            </span>
-            <h2 class="yk-herd-title">
-              Shipped work rises.<br />
-              Unmerged yaks sink.<br />
-              <em>Dead ends keep their tombstones.</em>
-            </h2>
-            <div class="yk-chat-cue">
-              <code>&gt; "open yakscope"</code>
-              <span class="yk-chat-sep" aria-hidden="true">→</span>
-              <span>Opens beside your coding agent · click any node to pull context into your next prompt</span>
+            <div class="yk-herd-top-copy">
+              <span class="yk-eyebrow yk-eyebrow-dark">
+                <span class="yk-dot-cyan" aria-hidden="true"></span>
+                Sample project · Daytrip · .yakscope/graph.json
+              </span>
+              <h2 class="yk-herd-title">
+                Shipped work rises.<br />
+                Unmerged yaks sink.<br />
+                <em>Dead ends keep their tombstones.</em>
+              </h2>
+              <div class="yk-chat-cue">
+                <code>&gt; "open yakscope"</code>
+                <span class="yk-chat-sep" aria-hidden="true">→</span>
+                <span>Opens right inside Antigravity<span class="yk-chat-cue-detail"> · click any node to pull context into your next prompt</span></span>
+              </div>
+            </div>
+
+            <div class="yk-herd-themes">
+              <div class="yk-theme-switcher is-auto" role="group" aria-label="Preview map style">
+                <button type="button" class="yk-theme-pill is-active" data-preview-theme="midnight" aria-pressed="true">
+                  <span class="yk-theme-swatch is-midnight" aria-hidden="true"></span>
+                  <span>Midnight</span>
+                  <span class="yk-theme-progress" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="yk-theme-pill" data-preview-theme="alpine" aria-pressed="false">
+                  <span class="yk-theme-swatch is-alpine" aria-hidden="true"></span>
+                  <span class="yk-theme-full">Alpine Topo</span>
+                  <span class="yk-theme-short">Alpine</span>
+                  <span class="yk-theme-progress" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="yk-theme-pill" data-preview-theme="transit" aria-pressed="false">
+                  <span class="yk-theme-swatch is-transit" aria-hidden="true"></span>
+                  <span class="yk-theme-full">Pocket Transit</span>
+                  <span class="yk-theme-short">Transit</span>
+                  <span class="yk-theme-progress" aria-hidden="true"></span>
+                </button>
+              </div>
+              <p id="herd-theme-caption" class="yk-theme-caption">Dark 3D architectural · auto-cycling</p>
             </div>
           </div>
 
           <div class="yk-herd-overlay-bottom">
             <div class="yk-herd-legend">
-              <span><i style="background:#f6c56e"></i>Shipped · Elevated</span>
-              <span><i style="background:#63dff5"></i>Active · In Flight</span>
-              <span><i style="background:#8895ad"></i>Killed · Tombstoned</span>
+              <span><i id="legend-dot-shipped" style="background:#f6c56e"></i>Shipped<span class="yk-legend-detail"> · Elevated</span></span>
+              <span><i id="legend-dot-active" style="background:#63dff5"></i>Active<span class="yk-legend-detail"> · In Flight</span></span>
+              <span><i id="legend-dot-killed" style="background:#8895ad"></i>Killed<span class="yk-legend-detail"> · Tombstoned</span></span>
             </div>
 
             <button type="button" class="yk-btn yk-btn-lilac" data-explore-trigger data-magnetic>
@@ -325,7 +517,235 @@
           </div>
         </section>
 
-        <!-- SECTION 04: DAYLIGHT SHAVED PUNCHLINE CLOSER -->
+        <!-- SECTION 04: EARLY-ACCESS DIRECT DOWNLOAD & KO-FI -->
+        <section id="section-download" class="yk-download-stage" data-theme-section="light">
+          <div class="yk-dl-inner">
+            <header class="yk-dl-header yk-dl-reveal">
+              <p class="yk-eyebrow">
+                <span class="yk-dot-violet" aria-hidden="true"></span>
+                Early access · Direct Antigravity build
+              </p>
+              <h2 class="yk-dl-title">
+                Skip the Marketplace queue.<br />
+                Take the yak home <em>early.</em>
+              </h2>
+              <p class="yk-dl-lead">
+                While the Marketplace listing is in review, grab the standalone Antigravity plugin straight from here. No account, no waitlist, no paywall — unzip, run one script, and map your real workspace.
+              </p>
+            </header>
+
+            <div class="yk-dl-grid">
+              <!-- Left: Download & Install Card -->
+              <article class="yk-dl-card yk-dl-reveal" aria-label="Download YakScope plugin for Antigravity">
+                <div class="yk-dl-card-head">
+                  <img id="dl-yak-tile" class="yk-dl-logo" alt="" width="44" height="44" />
+                  <div class="yk-dl-card-titles">
+                    <h3>YakScope for Antigravity</h3>
+                    <div class="yk-dl-chips">
+                      <span id="dl-version" class="yk-dl-chip yk-dl-chip-accent">v0.5.0</span>
+                      <span id="dl-size" class="yk-dl-chip">.zip</span>
+                      <span class="yk-dl-chip">Node.js 20+</span>
+                      <span class="yk-dl-chip">No login</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="yk-dl-cta-row">
+                  <a
+                    id="dl-zip-link"
+                    class="yk-btn yk-btn-primary"
+                    href="./downloads/yakscope-antigravity-plugin-v0.5.0.zip"
+                    download="yakscope-antigravity-plugin-v0.5.0.zip"
+                    data-magnetic
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                    </svg>
+                    <span class="yk-btn-roll">
+                      <span>Download Antigravity plugin</span>
+                      <span aria-hidden="true">Download Antigravity plugin</span>
+                    </span>
+                  </a>
+                </div>
+
+                <div class="yk-install-box">
+                  <div class="yk-install-head">
+                    <div class="yk-install-tabs" role="tablist" aria-label="Install instructions by operating system">
+                      <button
+                        type="button"
+                        role="tab"
+                        id="tab-unix"
+                        class="yk-install-tab"
+                        aria-selected="true"
+                        aria-controls="panel-unix"
+                        data-install-tab="unix"
+                      >
+                        macOS / Linux
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        id="tab-win"
+                        class="yk-install-tab"
+                        aria-selected="false"
+                        aria-controls="panel-win"
+                        tabindex="-1"
+                        data-install-tab="win"
+                      >
+                        Windows
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        id="tab-manual"
+                        class="yk-install-tab"
+                        aria-selected="false"
+                        aria-controls="panel-manual"
+                        tabindex="-1"
+                        data-install-tab="manual"
+                      >
+                        Manual
+                      </button>
+                    </div>
+                    <button type="button" id="install-copy-btn" class="yk-copy-btn" aria-label="Copy install command">
+                      Copy
+                    </button>
+                  </div>
+
+                  <div id="panel-unix" role="tabpanel" aria-labelledby="tab-unix" data-install-panel="unix">
+                    <pre class="yk-install-pre" data-lenis-prevent><code id="cmd-unix">unzip yakscope-antigravity-plugin-v0.5.0.zip -d yakscope
+cd yakscope && chmod +x install.sh && ./install.sh</code></pre>
+                  </div>
+                  <div id="panel-win" role="tabpanel" aria-labelledby="tab-win" data-install-panel="win" hidden>
+                    <pre class="yk-install-pre" data-lenis-prevent><code id="cmd-win">Expand-Archive yakscope-antigravity-plugin-v0.5.0.zip yakscope
+cd yakscope; .\install.ps1</code></pre>
+                  </div>
+                  <div id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" data-install-panel="manual" hidden>
+                    <pre class="yk-install-pre" data-lenis-prevent><code id="cmd-manual"># Copy yakscope/ so plugin.json sits at:
+macOS / Linux: ~/.gemini/config/plugins/yakscope/plugin.json
+Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code></pre>
+                  </div>
+                  <span id="dl-copy-status" class="yk-sr-only" aria-live="polite"></span>
+                </div>
+
+                <p class="yk-dl-footnote">
+                  Or run <code>node install.mjs</code> on any OS. Refresh or restart Antigravity if YakScope doesn't appear under Customizations / Plugins, then ask <code>"Open YakScope"</code> or open it from the side pane <code>+</code> menu. Uninstall anytime with <code>node install.mjs --uninstall</code>.
+                </p>
+
+                <p class="yk-dl-env-note">
+                  <strong>Antigravity</strong> is supported today. Other environments (Claude Code, Codex, or a standalone companion view) are coming soon.
+                </p>
+
+                <div class="yk-dl-includes" aria-label="Included in plugin package">
+                  <span>MCP App (side pane + sidebar)</span><i>·</i>
+                  <span>Local lifecycle hooks</span><i>·</i>
+                  <span>YakScope skill</span><i>·</i>
+                  <span>Zero external telemetry</span>
+                  <span id="dl-verify" class="yk-dl-verify-inline" hidden>
+                    <i>·</i>
+                    <a
+                      id="dl-sha-link"
+                      class="yk-mono-link"
+                      href="./downloads/yakscope-antigravity-plugin-v0.5.0.zip.sha256"
+                      download="yakscope-antigravity-plugin-v0.5.0.zip.sha256"
+                    >
+                      Verify SHA-256
+                    </a>
+                  </span>
+                </div>
+              </article>
+
+              <!-- Right: Quirky Yak Ko-fi Card -->
+              <aside class="yk-kofi-card yk-dl-reveal" aria-label="Support YakScope on Ko-fi">
+                <div class="yk-kofi-media">
+                  <img
+                    id="kofi-yak-img"
+                    class="yk-kofi-photo"
+                    alt="The YakScope yak wearing violet glasses next to a towering stack of coffee mugs"
+                    decoding="async"
+                  />
+                  <span class="yk-kofi-stamp">MUG 07 / ∞</span>
+                </div>
+
+                <div class="yk-kofi-body">
+                  <p class="yk-eyebrow yk-eyebrow-dark">No paywall · Optional tip jar</p>
+                  <h3 class="yk-kofi-title">
+                    Zero paywalls. Just a yak with an <em>eight-mug</em> habit.
+                  </h3>
+                  <p class="yk-kofi-copy">
+                    Early-access builds are free to download, test, and break. If YakScope saves you from shaving yak #18 at 23:58, toss a coffee in the yak's direction.
+                  </p>
+
+                  <a
+                    href="https://ko-fi.com/taroons"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="yk-btn yk-btn-lilac yk-kofi-btn"
+                    data-magnetic
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+                      <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                      <path d="M6 2v3M10 2v3M14 2v3" />
+                    </svg>
+                    <span class="yk-btn-roll">
+                      <span>Buy the yak a coffee on Ko-fi</span>
+                      <span aria-hidden="true">Buy the yak a coffee on Ko-fi</span>
+                    </span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+
+                  <p class="yk-kofi-note">ko-fi.com/taroons · 100% optional, always free</p>
+                </div>
+              </aside>
+            </div>
+
+            <!-- Visible FAQ (mirrors JSON-LD FAQPage schema verbatim for SEO & AEO) -->
+            <div class="yk-faq yk-dl-reveal" id="section-faq" aria-labelledby="yk-faq-title">
+              <div class="yk-faq-head">
+                <p class="yk-eyebrow">
+                  <span class="yk-dot-violet" aria-hidden="true"></span>
+                  Quick answers
+                </p>
+                <h2 id="yk-faq-title" class="yk-faq-title">Frequently shaved <em>questions.</em></h2>
+              </div>
+
+              <div class="yk-faq-list">
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>What is YakScope?</summary>
+                  <p>YakScope is a free, local-first Google Antigravity plugin that visually maps your AI coding conversations, git branches, shared-file collisions, and scope drift. It helps you trace a feature from its first prompt to the branch that shipped without losing track of detours or dead ends.</p>
+                </details>
+
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>How does YakScope work inside Google Antigravity?</summary>
+                  <p>YakScope runs as an MCP App right inside the Antigravity side pane or sidebar. Ask "Open YakScope" or launch it from the side pane + menu, inspect your repository map alongside your chat, and click any station to pull context into your next prompt.</p>
+                </details>
+
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>Does YakScope send my code or chat transcripts to any external server?</summary>
+                  <p>No. YakScope runs locally with zero external telemetry and requires no login or account. Session tracking and optional git correlation stay on your machine, with optional repo-tracked graph metadata stored in .yakscope/graph.json.</p>
+                </details>
+
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>How do I install the early-access YakScope plugin?</summary>
+                  <p>Download the plugin zip from yakscope.com, extract it, and run ./install.sh on macOS/Linux, .\install.ps1 on Windows PowerShell, or node install.mjs on any OS. You need Node.js 20+; Git is optional and enables branch, commit, and diff correlation.</p>
+                </details>
+
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>What do the colors and elevation levels mean on the YakScope map?</summary>
+                  <p>Shipped work rises above the map so completed features stand out clearly, active or unmerged threads remain in flight, and killed dead ends sink down with tombstones. Shared-file highlights show when separate conversations edit the same files.</p>
+                </details>
+
+                <details class="yk-faq-item" name="yk-faq">
+                  <summary>Is YakScope free, and are other coding agents supported?</summary>
+                  <p>Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity is supported today, while support for Claude Code, Codex, and a standalone companion view is coming soon.</p>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 05: DAYLIGHT SHAVED PUNCHLINE CLOSER -->
         <footer class="yk-closer" data-theme-section="light">
           <img
             id="closer-shaved-img"
@@ -337,7 +757,9 @@
 
           <div class="yk-closer-inner">
             <p class="yk-closer-strip">
-              OPENS INSIDE YOUR CODING WORKSPACE <i>·</i> ANTIGRAVITY <i>·</i> CLAUDE CODE <i>·</i> CODEX <i>·</i> YOUR IDE
+              <span>BUILT FOR <strong>ANTIGRAVITY</strong></span>
+              <i>·</i>
+              <span class="yk-closer-soon">CLAUDE CODE, CODEX &amp; OTHERS — COMING SOON</span>
             </p>
 
             <h2 class="yk-closer-title">
@@ -345,15 +767,26 @@
               <em>More shipping.</em>
             </h2>
 
-            <button type="button" class="yk-btn yk-btn-primary" data-explore-trigger data-magnetic>
-              <span class="yk-btn-roll">
-                <span>Explore sample map</span>
-                <span aria-hidden="true">Explore sample map</span>
-              </span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
+            <div class="yk-closer-actions">
+              <button type="button" class="yk-btn yk-btn-primary" data-explore-trigger data-magnetic>
+                <span class="yk-btn-roll">
+                  <span>Explore sample map</span>
+                  <span aria-hidden="true">Explore sample map</span>
+                </span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </button>
+
+              <a href="#section-download" class="yk-btn yk-btn-ghost" data-scroll-to="#section-download">
+                Download early access
+              </a>
+            </div>
+
+            <p class="yk-closer-kofi">
+              Free early-access builds ·
+              <a href="https://ko-fi.com/taroons" target="_blank" rel="noopener noreferrer">Refill the yak's mug on Ko-fi ↗</a>
+            </p>
           </div>
 
           <div class="yk-mega-wrap" aria-hidden="true">
@@ -383,11 +816,11 @@
 
         <div class="chat-env-bar" role="group" aria-label="Preview coding environment">
           <button type="button" class="chat-env-btn is-active" data-env="antigravity" aria-pressed="true">Antigravity</button>
-          <button type="button" class="chat-env-btn" data-env="claude-code" aria-pressed="false">Claude Code</button>
-          <button type="button" class="chat-env-btn" data-env="codex" aria-pressed="false">Codex</button>
-          <button type="button" class="chat-env-btn" data-env="ide" aria-pressed="false">IDE</button>
+          <button type="button" class="chat-env-btn is-soon" data-env="claude-code" aria-pressed="false" disabled title="Coming soon">Claude Code</button>
+          <button type="button" class="chat-env-btn is-soon" data-env="codex" aria-pressed="false" disabled title="Coming soon">Codex</button>
+          <span class="chat-env-soon-tag">Others coming soon</span>
         </div>
-        <p class="chat-env-note">Your existing conversation · YakScope opens in the side pane →</p>
+        <p class="chat-env-note">Antigravity side-pane preview · YakScope opens right beside your chat →</p>
 
         <div id="chat-messages" class="chat-messages" data-lenis-prevent>
           <div class="chat-msg is-user">

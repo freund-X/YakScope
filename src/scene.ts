@@ -416,14 +416,15 @@ export class ArchitecturalTransitScene {
     this.canvas.height = Math.round(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
+    const framedPreview = this.previewMode && this.width < 860;
     const bottomSafe = this.previewMode
-      ? this.width < 700
-        ? 98
+      ? framedPreview
+        ? 18
         : 58
       : this.getBottomSafeInset() + (this.narrow ? 40 : 0);
     const topSafe = this.previewMode
-      ? this.width < 700
-        ? 255
+      ? framedPreview
+        ? 18
         : 158
       : this.narrow
         ? 60
@@ -433,13 +434,15 @@ export class ArchitecturalTransitScene {
     const usable = Math.max(100, this.height - bottomSafe - topSafe);
 
     this.baseScale = this.previewMode
-      ? Math.min((this.width - (this.narrow ? 48 : 160)) / 1260, usable / 635)
+      ? framedPreview
+        ? Math.min((this.width - 28) / 1040, usable / 540)
+        : Math.min((this.width - 160) / 1260, usable / 635)
       : this.narrow
         ? Math.min((this.width - 14) / 616, usable / 868)
         : Math.min((this.width - 52) / 1170, usable / 565);
 
-    this.originX = this.previewMode && !this.narrow ? this.width * 0.57 : this.width / 2;
-    this.originY = this.previewMode && !this.narrow ? topSafe + usable * 0.53 : topSafe + usable / 2;
+    this.originX = this.previewMode && !framedPreview ? this.width * 0.57 : this.width / 2;
+    this.originY = this.previewMode && !framedPreview ? topSafe + usable * 0.53 : topSafe + usable / 2;
 
     this.camera.left = -this.originX / this.baseScale;
     this.camera.right = (this.width - this.originX) / this.baseScale;
@@ -571,7 +574,8 @@ export class ArchitecturalTransitScene {
       !obj && !zoomFactor && !this.previewMode && this.store.meta.mode === 'live';
     const fit = shouldFit ? this.computeFitView() : null;
     const target = obj ? this.worldPos(obj) : fit ? fit.target : new Vector3();
-    const mag = zoomFactor ?? (fit ? fit.zoom : !obj ? 1 : this.narrow ? 1.24 : 1.32);
+    const defaultZoom = this.previewMode ? 0.84 : 1;
+    const mag = zoomFactor ?? (fit ? fit.zoom : !obj ? defaultZoom : this.narrow ? 1.24 : 1.32);
     const home = this.activeHomeDir();
     const endDir =
       resetOrientation || this.is2D() || (!obj && !zoomFactor)

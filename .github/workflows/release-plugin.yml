@@ -31,6 +31,14 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Install Antigravity CLI (agy)
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Validate Antigravity plugin strictly
+        run: npm run validate:plugin -- --require-agy
+
       - name: Package Antigravity plugin archive
         run: npm run package:plugin
 

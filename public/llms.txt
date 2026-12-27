@@ -1,0 +1,56 @@
+# YakScope
+
+> YakScope is a free, local-first Google Antigravity plugin and interactive visual map of your AI coding conversations, git branches, shared-file collisions, and scope drift.
+
+## Overview
+
+When building with AI coding agents, one small prompt routinely splits into multiple conversations, side branches, shared-file edits, and abandoned experiments. YakScope turns those threads and git history into a navigable 3D and 2D map so developers can trace a feature from its first prompt to the branch that shipped.
+
+## What Problem It Solves
+
+- Makes AI-assisted scope creep and detour branches immediately visible.
+- Surfaces shared-file collisions when active threads touch the same files.
+- Keeps abandoned experiments and killed branches clearly marked instead of forgotten.
+- Pulls context from any mapped station directly into your next coding agent prompt.
+
+## Key Capabilities
+
+- **Interactive 3D/2D Build Map:** Inspect conversations, features, and branches in Hybrid, Conversations, or Features view modes with timeline playback.
+- **Visual Hierarchy:** Shipped work rises, active/unmerged threads stay in flight, and killed dead ends sink with tombstones.
+- **Antigravity MCP App:** Runs right inside the Google Antigravity side pane or sidebar — ask `"Open YakScope"` or open it from the side pane `+` menu.
+- **Local Lifecycle Hooks & Git Correlation:** Tracks session starts, edited files, and optional git branch/commit/diff history locally on your machine.
+- **Three Visual Themes:** Midnight (dark 3D architectural), Alpine Topo (crisp daylight topographic), and Pocket Transit (warm editorial transit diagram).
+- **Interactive Sample Map:** Try the bundled *Daytrip* sample project right in the browser before installing anything.
+
+## Privacy & Local-First Design
+
+- Runs locally with **zero external telemetry** and **no account or login required**.
+- Source code and chat transcripts are never sent to any external YakScope server.
+- Optionally stores repository-tracked graph metadata in `.yakscope/graph.json`.
+
+## Supported Environments
+
+- **Google Antigravity:** Supported today (direct early-access plugin download v0.5.0).
+- **Other agents (Claude Code, Codex, standalone companion view):** Planned / coming soon.
+
+## Installation & Requirements
+
+- **Prerequisites:** Node.js 20+ (Git is optional and enables branch/commit/diff correlation and `.yakscope/` storage).
+- **Direct Download (v0.5.0):**
+  - Archive: https://yakscope.com/downloads/yakscope-antigravity-plugin-v0.5.0.zip
+  - SHA-256 Checksum: https://yakscope.com/downloads/yakscope-antigravity-plugin-v0.5.0.zip.sha256
+- **Install Scripts:** Extract the zip and run `./install.sh` (macOS/Linux), `.\install.ps1` (Windows PowerShell), or `node install.mjs` (any OS).
+- **Manual Install Path:** `~/.gemini/config/plugins/yakscope/` (`%USERPROFILE%\.gemini\config\plugins\yakscope\` on Windows).
+- **Uninstall:** Run `node install.mjs --uninstall`.
+
+## Pricing
+
+Free early-access builds with no paywall or waitlist. Optional tips are supported via Ko-fi.
+
+## Links
+
+- Website: https://yakscope.com/
+- Interactive Sample Map (*Daytrip*): https://yakscope.com/#explore
+- Early-Access Plugin Download: https://yakscope.com/#section-download
+- Source Repository: https://github.com/freund-X/YakScope
+- Optional Tip Jar (Ko-fi): https://ko-fi.com/taroons

@@ -35,6 +35,7 @@ export function stagePluginDir(rootDir, targetDir, options = {}) {
   }
 
   mkdirSync(path.join(targetDir, 'assets'), { recursive: true });
+  mkdirSync(path.join(targetDir, 'skills', 'yakscope', 'scripts'), { recursive: true });
   mkdirSync(path.join(targetDir, 'dist', 'app'), { recursive: true });
   mkdirSync(path.join(targetDir, 'dist', 'server'), { recursive: true });
   mkdirSync(path.join(targetDir, 'dist', 'hooks'), { recursive: true });
@@ -44,6 +45,15 @@ export function stagePluginDir(rootDir, targetDir, options = {}) {
   cpSync(
     path.join(rootDir, 'brand', 'marks', 'yak-tile.svg'),
     path.join(targetDir, 'assets', 'logo.svg'),
+    { force: true },
+  );
+  const licensePath = path.join(rootDir, 'LICENSE');
+  if (existsSync(licensePath)) {
+    cpSync(licensePath, path.join(targetDir, 'LICENSE'), { force: true });
+  }
+  cpSync(
+    path.join(rootDir, 'dist', 'scripts', 'sync-conversations.mjs'),
+    path.join(targetDir, 'skills', 'yakscope', 'scripts', 'sync-conversations.mjs'),
     { force: true },
   );
   for (const rel of REQUIRED_BUILD_FILES) {
@@ -291,7 +301,8 @@ function createZipBuffer(sourceDir) {
     localParts.push(local, nameBuf, dataBuf);
 
     // Central directory header (46 bytes + filename)
-    const mode = relPosix === 'install.sh' ? 0o755 : 0o644;
+    const isExecutable = relPosix === 'install.sh' || /\/scripts\/[^/]+$/.test(relPosix);
+    const mode = isExecutable ? 0o755 : 0o644;
     const externalAttrs = (((0o100000 | mode) << 16) >>> 0);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
@@ -375,15 +386,32 @@ export function buildReleasePackage(options = {}) {
   }
 }
 
+export function syncWebDownloadArtifacts(rootDir, pkg) {
+  const downloadsDir = path.join(rootDir, 'dist', 'downloads');
+  rmSync(downloadsDir, { recursive: true, force: true });
+  mkdirSync(downloadsDir, { recursive: true });
+
+  const archivePath = path.join(downloadsDir, pkg.archiveName);
+  const shaPath = path.join(downloadsDir, `${pkg.archiveName}.sha256`);
+
+  cpSync(pkg.archivePath, archivePath, { force: true });
+  cpSync(pkg.shaPath, shaPath, { force: true });
+
+  return { downloadsDir, archivePath, shaPath };
+}
+
 const isMain =
   process.argv[1] !== undefined &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
   try {
-    const result = buildReleasePackage();
+    const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const result = buildReleasePackage({ rootDir });
+    const web = syncWebDownloadArtifacts(rootDir, result);
     const kb = (result.sizeBytes / 1024).toFixed(1);
     console.log(`[package:plugin] Built ${result.archivePath} (${kb} kB)`);
+    console.log(`[package:plugin] Synced web download to ${web.archivePath}`);
     console.log(`[package:plugin] SHA-256: ${result.sha256}`);
   } catch (err) {
     console.error(

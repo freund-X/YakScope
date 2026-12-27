@@ -1785,7 +1785,7 @@ export class ProjectMindUI {
         <h4>Guardrails &amp; scope</h4>
         <p>The top strip stays quiet when your workspace is healthy and only surfaces actionable risks (save points, file collisions, sprawling chats, or stalled branches). Click any pill for a plain-English hint and safe agent handoff, snooze it for 7 days, or toggle <b>Guardrails</b> on/off anytime from Settings (tune icon). Open the workspace menu in the top-left header to check Scope Balance between original roadmap items and new ideas.</p>
         <h4>Replay &amp; schema</h4>
-        <p><strong>Daytrip</strong> is a sample project loaded from <code class="mono">.yakscope/graph.json</code>. Day 19 kills the live flight tracker; Day 21 promotes rainy-day backup plans. Edits on Day 28 are sandboxed locally. Opens right inside your existing coding workspace (Antigravity, Claude Code, Codex, or your IDE), not a separate tool.</p>
+        <p><strong>Daytrip</strong> is a sample project loaded from <code class="mono">.yakscope/graph.json</code>. Day 19 kills the live flight tracker; Day 21 promotes rainy-day backup plans. Edits on Day 28 are sandboxed locally. Runs right inside Antigravity today as a native side-pane &amp; sidebar MCP App; support for other coding environments is coming soon.</p>
       `,
     );
   }

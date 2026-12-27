@@ -8,6 +8,12 @@ import sceneNightUrl from './assets/scene-night.jpg';
 import sceneShavedUrl from './assets/scene-shaved.jpg';
 import { ArchitecturalTransitScene } from './scene';
 import { ProjectMindStore } from './state';
+import {
+  getThemeMeta,
+  isLightTheme,
+  THEME_ROLE_COLORS,
+  type MapTheme,
+} from './themes';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -22,6 +28,18 @@ interface WoolTuft {
   life: number;
   maxLife: number;
   color: string;
+}
+
+function trackEvent(event: string, label?: string): void {
+  if (typeof window === 'undefined') return;
+  if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+  if (typeof navigator.sendBeacon !== 'function') return;
+  try {
+    const body = JSON.stringify(label ? { event, label } : { event });
+    navigator.sendBeacon('/api/event', new Blob([body], { type: 'application/json' }));
+  } catch {
+    // Fail open: analytics beacons must never interfere with UI actions.
+  }
 }
 
 const WOOL_COLORS = ['#4f2f1e', '#6d4129', '#8a5638', '#3c2216', '#9d6847'];
@@ -429,6 +447,9 @@ export class YakScopeLanding {
   private tickerCb: ((time: number) => void) | null = null;
   private ctx: gsap.Context | null = null;
   private previewScene: ArchitecturalTransitScene | null = null;
+  private previewStore: ProjectMindStore | null = null;
+  private syncNavPolarityFn: (() => void) | null = null;
+  private hideCursorFn: (() => void) | null = null;
   private shaveStage: HeroShaveStage | null = null;
   private cleanups: (() => void)[] = [];
 
@@ -446,19 +467,194 @@ export class YakScopeLanding {
     };
     setSrc('#nav-yak-ink', yakInkUrl);
     setSrc('#nav-yak-tile', yakTileUrl);
+    setSrc('#dl-yak-tile', yakTileUrl);
     setSrc('#hero-shaved-img', sceneShavedUrl);
     setSrc('#night-yak-img', sceneNightUrl);
+    setSrc('#kofi-yak-img', sceneNightUrl);
     setSrc('#closer-shaved-img', sceneShavedUrl);
 
     this.mountHerdPreview();
+    this.bindHerdThemes();
+    this.hydrateReleaseInfo();
     this.bindNavigation();
+    this.bindDownloadSection();
     this.initMotion();
+  }
+
+  private hydrateReleaseInfo(): void {
+    const release = __YAKSCOPE_PLUGIN_RELEASE__;
+    const versionLabel = `v${release.version}`;
+
+    const heroNote = this.root.querySelector<HTMLElement>('#hero-release-note');
+    if (heroNote) {
+      heroNote.textContent = `Antigravity plugin ${versionLabel} · Direct download ↓`;
+    }
+
+    const versionEl = this.root.querySelector<HTMLElement>('#dl-version');
+    if (versionEl) versionEl.textContent = versionLabel;
+
+    const sizeEl = this.root.querySelector<HTMLElement>('#dl-size');
+    if (sizeEl) {
+      sizeEl.textContent =
+        release.sizeBytes !== null ? `${Math.max(1, Math.round(release.sizeBytes / 1024))} KB .zip` : '.zip';
+    }
+
+    const zipLink = this.root.querySelector<HTMLAnchorElement>('#dl-zip-link');
+    if (zipLink) {
+      zipLink.href = release.downloadHref;
+      zipLink.download = release.archiveName;
+    }
+
+    const shaLink = this.root.querySelector<HTMLAnchorElement>('#dl-sha-link');
+    if (shaLink) {
+      shaLink.href = release.shaHref;
+      shaLink.download = `${release.archiveName}.sha256`;
+    }
+
+    const verifyWrap = this.root.querySelector<HTMLElement>('#dl-verify');
+    if (release.sha256 && shaLink && verifyWrap) {
+      shaLink.title = `Download SHA-256 checksum (${release.sha256})`;
+      verifyWrap.hidden = false;
+    } else if (verifyWrap) {
+      verifyWrap.hidden = true;
+    }
+
+    const cmdUnix = this.root.querySelector<HTMLElement>('#cmd-unix');
+    if (cmdUnix) {
+      cmdUnix.textContent = `unzip ${release.archiveName} -d yakscope\ncd yakscope && chmod +x install.sh && ./install.sh`;
+    }
+
+    const cmdWin = this.root.querySelector<HTMLElement>('#cmd-win');
+    if (cmdWin) {
+      cmdWin.textContent = `Expand-Archive ${release.archiveName} yakscope\ncd yakscope; .\\install.ps1`;
+    }
+
+    const cmdManual = this.root.querySelector<HTMLElement>('#cmd-manual');
+    if (cmdManual) {
+      cmdManual.textContent =
+        '# Copy yakscope/ so plugin.json sits at:\nmacOS / Linux: ~/.gemini/config/plugins/yakscope/plugin.json\nWindows:       %USERPROFILE%\\.gemini\\config\\plugins\\yakscope\\plugin.json';
+    }
+  }
+
+  private async copyText(text: string): Promise<boolean> {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall through to textarea fallback
+      }
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  private bindDownloadSection(): void {
+    const tabs = Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-install-tab]'));
+    const panels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-install-panel]'));
+    const copyCmdBtn = this.root.querySelector<HTMLButtonElement>('#install-copy-btn');
+    const statusEl = this.root.querySelector<HTMLElement>('#dl-copy-status');
+
+    let activeTab = /windows/i.test(navigator.userAgent) ? 'win' : 'unix';
+
+    const selectTab = (key: string, focus = false) => {
+      activeTab = key;
+      for (const tab of tabs) {
+        const isActive = tab.dataset.installTab === key;
+        tab.setAttribute('aria-selected', String(isActive));
+        tab.tabIndex = isActive ? 0 : -1;
+        if (isActive && focus) tab.focus();
+      }
+      for (const panel of panels) {
+        panel.hidden = panel.dataset.installPanel !== key;
+      }
+    };
+
+    if (tabs.length > 0) {
+      selectTab(activeTab);
+    }
+
+    tabs.forEach((tab, idx) => {
+      const onClick = () => {
+        if (tab.dataset.installTab) selectTab(tab.dataset.installTab);
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const next = tabs[(idx + dir + tabs.length) % tabs.length];
+        if (next?.dataset.installTab) selectTab(next.dataset.installTab, true);
+      };
+      tab.addEventListener('click', onClick);
+      tab.addEventListener('keydown', onKeyDown);
+      this.cleanups.push(() => {
+        tab.removeEventListener('click', onClick);
+        tab.removeEventListener('keydown', onKeyDown);
+      });
+    });
+
+    const announce = (msg: string) => {
+      if (statusEl) statusEl.textContent = msg;
+    };
+
+    if (copyCmdBtn) {
+      let timer: number | null = null;
+      const onCopy = async () => {
+        const activeCode = this.root.querySelector<HTMLElement>(`[data-install-panel="${activeTab}"] code`);
+        const text = activeCode?.textContent?.trim();
+        if (!text) return;
+        const ok = await this.copyText(text);
+        if (ok) {
+          trackEvent(`copy_install_${activeTab}`);
+        }
+        if (timer !== null) window.clearTimeout(timer);
+        copyCmdBtn.textContent = ok ? 'Copied' : 'Failed';
+        copyCmdBtn.classList.toggle('is-copied', ok);
+        announce(ok ? 'Install command copied to clipboard.' : 'Could not copy install command.');
+        timer = window.setTimeout(() => {
+          copyCmdBtn.textContent = 'Copy';
+          copyCmdBtn.classList.remove('is-copied');
+          timer = null;
+        }, 2000);
+      };
+      copyCmdBtn.addEventListener('click', onCopy);
+      this.cleanups.push(() => {
+        copyCmdBtn.removeEventListener('click', onCopy);
+        if (timer !== null) window.clearTimeout(timer);
+      });
+    }
+  }
+
+  public scrollToHash(hash: string): void {
+    this.hideCursorFn?.();
+    const id = hash.startsWith('#') ? hash : `#${hash}`;
+    const target = this.root.querySelector<HTMLElement>(id);
+    if (!target) return;
+    if (this.lenis) {
+      this.lenis.scrollTo(target, { offset: 0 });
+    } else {
+      target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
   }
 
   private mountHerdPreview(): void {
     const canvas = this.root.querySelector<HTMLCanvasElement>('#herd-preview-canvas');
     if (!canvas) return;
     const previewStore = new ProjectMindStore({ theme: 'midnight' });
+    this.previewStore = previewStore;
     this.previewScene = new ArchitecturalTransitScene(
       canvas,
       previewStore,
@@ -470,11 +666,164 @@ export class YakScopeLanding {
     );
   }
 
+  private bindHerdThemes(): void {
+    const stage = this.root.querySelector<HTMLElement>('#section-herd');
+    const switcher = this.root.querySelector<HTMLElement>('.yk-theme-switcher');
+    const pills = Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-preview-theme]'));
+    const caption = this.root.querySelector<HTMLElement>('#herd-theme-caption');
+    const canvas = this.root.querySelector<HTMLCanvasElement>('#herd-preview-canvas');
+    const dotShipped = this.root.querySelector<HTMLElement>('#legend-dot-shipped');
+    const dotActive = this.root.querySelector<HTMLElement>('#legend-dot-active');
+    const dotKilled = this.root.querySelector<HTMLElement>('#legend-dot-killed');
+    if (!stage || pills.length === 0) return;
+
+    const themes: MapTheme[] = ['midnight', 'alpine', 'transit'];
+    const AUTO_THEME_MS = 6500;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let currentIdx = 0;
+    let userLocked = false;
+    let isVisible = false;
+    let isDragging = false;
+    let timerId: number | null = null;
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const applyTheme = (theme: MapTheme, isAutoCycle: boolean) => {
+      currentIdx = Math.max(0, themes.indexOf(theme));
+      this.previewStore?.setTheme(theme, false);
+
+      stage.dataset.mapTheme = theme;
+      stage.dataset.themeSection = isLightTheme(theme) ? 'light' : 'dark';
+
+      switcher?.classList.toggle('is-auto', isAutoCycle && !reduced);
+
+      for (const pill of pills) {
+        const active = pill.dataset.previewTheme === theme;
+        pill.classList.toggle('is-active', active);
+        pill.setAttribute('aria-pressed', String(active));
+        const bar = pill.querySelector<HTMLElement>('.yk-theme-progress');
+        if (bar) {
+          bar.style.animation = 'none';
+          if (active && isAutoCycle && !reduced) {
+            void bar.offsetWidth;
+            bar.style.animation = '';
+          }
+        }
+      }
+
+      if (caption) {
+        const meta = getThemeMeta(theme);
+        caption.textContent = `${meta.shortDesc} · ${isAutoCycle && !reduced ? 'auto-cycling' : 'click any style'}`;
+      }
+
+      const roleColors = THEME_ROLE_COLORS[theme];
+      if (dotShipped) dotShipped.style.background = roleColors.pillar;
+      if (dotActive) dotActive.style.background = roleColors.feature;
+      if (dotKilled) dotKilled.style.background = roleColors.ghost;
+
+      if (canvas) {
+        canvas.dataset.cursorZone = theme === 'transit' ? 'Click to explore' : 'Drag to orbit';
+      }
+
+      this.syncNavPolarityFn?.();
+    };
+
+    const syncTimer = () => {
+      clearTimer();
+      if (reduced || userLocked || !isVisible || document.hidden || isDragging) return;
+      timerId = window.setInterval(() => {
+        const nextTheme = themes[(currentIdx + 1) % themes.length];
+        applyTheme(nextTheme, true);
+      }, AUTO_THEME_MS);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries.some((e) => e.isIntersecting);
+        syncTimer();
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(stage);
+
+    const onVisibility = () => syncTimer();
+    document.addEventListener('visibilitychange', onVisibility);
+
+    pills.forEach((pill) => {
+      const onClick = () => {
+        const theme = pill.dataset.previewTheme as MapTheme | undefined;
+        if (!theme || !themes.includes(theme)) return;
+        userLocked = true;
+        clearTimer();
+        applyTheme(theme, false);
+      };
+      pill.addEventListener('click', onClick);
+      this.cleanups.push(() => pill.removeEventListener('click', onClick));
+    });
+
+    if (canvas) {
+      const onDown = () => {
+        isDragging = true;
+        syncTimer();
+      };
+      const onUp = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        syncTimer();
+      };
+      canvas.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+      this.cleanups.push(() => {
+        canvas.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      });
+    }
+
+    applyTheme('midnight', !reduced);
+
+    this.cleanups.push(() => {
+      clearTimer();
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    });
+  }
+
   private bindNavigation(): void {
     this.root.querySelectorAll<HTMLElement>('[data-explore-trigger]').forEach((el) => {
       const handler = (e: Event) => {
         e.preventDefault();
+        trackEvent('explore_sample');
         this.onExplore();
+      };
+      el.addEventListener('click', handler);
+      this.cleanups.push(() => el.removeEventListener('click', handler));
+    });
+
+    this.root.querySelectorAll<HTMLAnchorElement>('a[href*="ko-fi.com"]').forEach((el) => {
+      const handler = () => {
+        trackEvent('click_kofi');
+      };
+      el.addEventListener('click', handler);
+      this.cleanups.push(() => el.removeEventListener('click', handler));
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-scroll-to]').forEach((el) => {
+      const handler = (e: Event) => {
+        const targetHash = el.dataset.scrollTo;
+        if (!targetHash) return;
+        e.preventDefault();
+        if (window.location.hash !== targetHash) {
+          window.history.pushState(null, '', targetHash);
+        }
+        this.scrollToHash(targetHash);
       };
       el.addEventListener('click', handler);
       this.cleanups.push(() => el.removeEventListener('click', handler));
@@ -528,18 +877,9 @@ export class YakScopeLanding {
       this.cleanups.push(() => toggleBtn.removeEventListener('click', onToggle));
     }
 
-    // Immediate fail-safe state for reduced motion
-    if (reduced) {
-      this.root.querySelectorAll<HTMLElement>('.yk-odo-strip').forEach((strip) => {
-        gsap.set(strip, { yPercent: -Number(strip.dataset.digit ?? 0) * 10 });
-      });
-      const numEl = this.root.querySelector('#yk-yak-num');
-      if (numEl) numEl.textContent = '17';
-      return;
-    }
-
-    // Pin-safe navbar polarity check driven by actual section behind header center
+    // Pin-safe navbar polarity & scrolled backdrop state
     const syncNavPolarity = () => {
+      document.documentElement.dataset.scrollingStarted = window.scrollY > 24 ? 'true' : 'false';
       const els = document.elementsFromPoint(window.innerWidth / 2, 42);
       for (const el of els) {
         const section = (el as HTMLElement).closest?.<HTMLElement>('[data-theme-section]');
@@ -549,6 +889,20 @@ export class YakScopeLanding {
         }
       }
     };
+    this.syncNavPolarityFn = syncNavPolarity;
+    window.addEventListener('scroll', syncNavPolarity, { passive: true });
+    this.cleanups.push(() => window.removeEventListener('scroll', syncNavPolarity));
+    syncNavPolarity();
+
+    // Immediate fail-safe state for reduced motion
+    if (reduced) {
+      this.root.querySelectorAll<HTMLElement>('.yk-odo-strip').forEach((strip) => {
+        gsap.set(strip, { yPercent: -Number(strip.dataset.digit ?? 0) * 10 });
+      });
+      const numEl = this.root.querySelector('#yk-yak-num');
+      if (numEl) numEl.textContent = '17';
+      return;
+    }
 
     // 2. Single-ticker Lenis + GSAP Sync
     this.lenis = new Lenis({
@@ -664,6 +1018,21 @@ export class YakScopeLanding {
           .to(nodes[3], { opacity: 1, duration: 0.1 }, 0.88)
           .to(beats[3], { opacity: 1, y: 0, duration: 0.12 }, 0.84);
       });
+
+      // Section 04: Early-access download & Ko-fi card entrance
+      gsap.from('.yk-dl-reveal', {
+        y: 20,
+        opacity: 0,
+        duration: 0.65,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#section-download',
+          start: 'top 84%',
+          once: true,
+        },
+      });
     }, this.root);
 
     // 4. Desktop-only tactile polish: magnetic pills, cursor zones & hover-inflate
@@ -705,6 +1074,11 @@ export class YakScopeLanding {
     const xTo = gsap.quickTo(cursorEl, 'x', { duration: 0.2, ease: 'power3.out' });
     const yTo = gsap.quickTo(cursorEl, 'y', { duration: 0.2, ease: 'power3.out' });
 
+    const hideCursor = () => {
+      gsap.to(cursorEl, { scale: 0, opacity: 0, duration: 0.14, ease: 'power2.in' });
+    };
+    this.hideCursorFn = hideCursor;
+
     const onMove = (e: PointerEvent) => {
       xTo(e.clientX);
       yTo(e.clientY);
@@ -722,16 +1096,21 @@ export class YakScopeLanding {
       if (!zone) return;
       const related = e.relatedTarget as HTMLElement | null;
       if (related && zone.contains(related)) return;
-      gsap.to(cursorEl, { scale: 0, opacity: 0, duration: 0.16, ease: 'power2.in' });
+      hideCursor();
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', hideCursor, { passive: true });
+    document.addEventListener('pointerleave', hideCursor);
     this.root.addEventListener('pointerover', onOver);
     this.root.addEventListener('pointerout', onOut);
     this.cleanups.push(() => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', hideCursor);
+      document.removeEventListener('pointerleave', hideCursor);
       this.root.removeEventListener('pointerover', onOver);
       this.root.removeEventListener('pointerout', onOut);
+      this.hideCursorFn = null;
     });
   }
 
@@ -791,9 +1170,12 @@ export class YakScopeLanding {
 
     this.previewScene?.dispose();
     this.previewScene = null;
+    this.previewStore = null;
+    this.syncNavPolarityFn = null;
 
     document.body.classList.remove('is-landing');
     delete document.documentElement.dataset.navTheme;
+    delete document.documentElement.dataset.scrollingStarted;
     window.scrollTo(0, 0);
   }
 }

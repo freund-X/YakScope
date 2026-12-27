@@ -1,50 +1,50 @@
-# YakScope Plugin for Antigravity
+# YakScope
 
-Map the yaks you've shaved — an interactive build map of your AI coding conversations, git branches, file collisions, and scope drift right inside Antigravity.
+**Map the yaks you've shaved** — an interactive build map of your AI coding conversations, git branches, file collisions, and scope drift right inside Antigravity.
 
 ## What's Included
 
-- **MCP App (`open_yakscope`)**: Interactive map in both the side pane (`aux_pane`) and full-page sidebar (`global`) views.
-- **Lifecycle Hooks (`hooks.json`)**: Captures session starts, edited files, and git activity locally as you work.
-- **Conversation Sync (`dist/scripts/sync-conversations.mjs`)**: Refreshes official sidebar titles and project conversation metadata before syncing.
-- **Skill (`skills/yakscope/SKILL.md`)**: Guides the agent when you ask to open or inspect YakScope.
+- **MCP App (`open_yakscope`)**: Interactive architectural transit map available in both the **side pane** (`aux_pane`, centered on the active conversation beacon) and the **left sidebar** (`global`, full-page project view).
+- **Skill (`/yakscope`)**: Guides the agent to refresh local conversation metadata via `scripts/sync-conversations.mjs` and open YakScope for the active workspace or the bundled *Daytrip* sample map.
+- **Lifecycle Hooks (`hooks.json`)**: Lightweight local hooks (`SessionStart`, `PostToolUse`, `Stop`) that log workspace session activity, edited file paths, and git commands locally as you work.
 
 ## Requirements
 
 - **Node.js 20+** available on `PATH`
 - **Antigravity** desktop app or IDE
-
-## Installation (Direct Download)
-
-Extract the release zip (`yakscope-antigravity-plugin-v*.zip`) and run the bundled installer:
-
-- **macOS / Linux:** `chmod +x install.sh && ./install.sh` *(or `node install.mjs`)*
-- **Windows (PowerShell):** `.\install.ps1` *(or `node install.mjs`)*
-- **Custom / workspace directory:** `node install.mjs --dir /path/to/plugins/yakscope`
-- **Uninstall:** `node install.mjs --uninstall` *(preserves local data in `plugin_data/yakscope`)*
-
-### Manual Installation
-
-Alternatively, copy the `yakscope/` folder so that `plugin.json` sits directly at:
-
-- **macOS / Linux:** `~/.gemini/config/plugins/yakscope/plugin.json`
-- **Windows (PowerShell):** `%USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json`
-
-Restart or refresh Antigravity if the plugin does not appear immediately under **Customizations / Plugins**.
+- **Git** *(optional)* — enables branch/commit/merge correlation and repo-tracked `.yakscope/` storage
 
 ## Usage
 
-Ask your agent:
+Ask your agent or click a starter prompt chip:
 
 - *"Open YakScope to map this repository's conversations and branches"*
 - *"Show which active threads touched the same files in YakScope"*
 - *"Open the YakScope sample map (Daytrip) to preview the workflow"*
 
-Or launch **YakScope** from the side pane **+** menu or left sidebar.
+You can also invoke `/yakscope` in chat, or launch **YakScope** directly from the side pane **+** menu or the left sidebar.
 
-## Data Storage
+## Privacy & Local-Only Data Storage
 
-- **Git repositories:** Stored portably in `.yakscope/graph.json` and `.yakscope/config.json` (telemetry stays local in `${PLUGIN_DATA}`).
-- **Non-git folders:** Stored locally in Antigravity's plugin data directory (`~/.gemini/antigravity/plugin_data/yakscope/`).
+- **100% local execution**: YakScope makes zero external network requests and performs zero telemetry or source-code egress.
+- **Loopback metadata only**: Lifecycle hooks and the sync script record events locally under `${PLUGIN_DATA}/telemetry/` and opportunistically query Antigravity's local loopback `ANTIGRAVITY_LS_ADDRESS` ConversationService to mirror sidebar titles and conversation IDs.
+- **Graph storage**:
+  - **Git repositories**: Stored portably in `.yakscope/graph.json` and `.yakscope/config.json` (raw hook telemetry stays local in `${PLUGIN_DATA}`).
+  - **Non-git folders**: Stored locally in Antigravity's plugin data directory (`${PLUGIN_DATA}`).
+- **Fail-open behavior**: Hooks always exit `0` and emit `{}` without blocking tool calls or modifying permissions.
 
-For more information, visit [yakscope.com](https://yakscope.com) or [github.com/freund-X/YakScope](https://github.com/freund-X/YakScope).
+## Support & License
+
+- **Issues & Support**: [github.com/freund-X/YakScope/issues](https://github.com/freund-X/YakScope/issues)
+- **Website & Sample Demo**: [yakscope.com](https://yakscope.com)
+- **Source Code**: [github.com/freund-X/YakScope](https://github.com/freund-X/YakScope)
+- **License**: Apache-2.0 (`LICENSE`)
+
+## Manual / Direct-Download Installation
+
+If you installed from the standalone release archive (`yakscope-antigravity-plugin-v*.zip`) instead of the Marketplace:
+
+- **macOS / Linux:** `chmod +x install.sh && ./install.sh` *(or `node install.mjs`)*
+- **Windows (PowerShell):** `.\install.ps1` *(or `node install.mjs`)*
+- **Custom / workspace directory:** `node install.mjs --dir /path/to/plugins/yakscope`
+- **Uninstall:** `node install.mjs --uninstall` *(preserves local data in `plugin_data/yakscope`)*

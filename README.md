@@ -51,7 +51,8 @@ Tagging a commit `v*` triggers [`.github/workflows/release-plugin.yml`](.github/
 
 `npm run build` produces:
 
-- `dist/index.html` — standalone landing page & interactive *Daytrip* sample map
+- `dist/index.html` — standalone landing page, early-access plugin download section, & interactive *Daytrip* sample map
+- `dist/downloads/yakscope-antigravity-plugin-v<version>.zip` (+ `.sha256`) — direct website download synced automatically from `dist/release/`
 - `dist/app/app.html` — lean self-contained MCP App HTML served at `ui://yakscope/app.html`
 - `dist/server/index.mjs` — bundled MCP server
 - `dist/hooks/record.mjs` — bundled lifecycle hook

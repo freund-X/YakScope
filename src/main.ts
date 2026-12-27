@@ -21,6 +21,7 @@ if (explorerMark) {
 }
 
 function mountLanding(): void {
+  teardownLanding();
   teardownExplorer();
   explorerEl.hidden = true;
   landingEl.hidden = false;
@@ -61,9 +62,25 @@ function teardownExplorer(): void {
 
 function applyRoute(hash: string): void {
   if (hash === '#explore') {
-    mountExplorer();
-  } else {
+    if (!explorerScene) {
+      mountExplorer();
+    }
+    return;
+  }
+
+  const wasMounted = Boolean(landingInstance);
+  if (!landingInstance) {
     mountLanding();
+  }
+  if (hash && hash !== '#top') {
+    const instance = landingInstance;
+    if (wasMounted) {
+      instance?.scrollToHash(hash);
+    } else {
+      requestAnimationFrame(() => {
+        instance?.scrollToHash(hash);
+      });
+    }
   }
 }
 

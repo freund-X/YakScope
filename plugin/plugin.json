@@ -1,14 +1,30 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yakscope",
   "displayName": "YakScope",
   "version": "0.5.0",
   "description": "Map the yaks you've shaved — an interactive build map of your AI coding conversations, git branches, file collisions, and scope drift.",
-  "homepage": "https://yakscope.com",
-  "repository": "https://github.com/freund-X/YakScope",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Open YakScope to map this repository's conversations and branches",
     "Show which active threads touched the same files in YakScope",
     "Open the YakScope sample map (Daytrip) to preview the workflow"
+  ],
+  "author": {
+    "name": "YakScope",
+    "url": "https://yakscope.com"
+  },
+  "homepage": "https://yakscope.com",
+  "repository": "https://github.com/freund-X/YakScope",
+  "license": "Apache-2.0",
+  "keywords": [
+    "conversations",
+    "git",
+    "branches",
+    "visualization",
+    "topology",
+    "mcp-app",
+    "file-collisions",
+    "scope-drift"
   ]
 }

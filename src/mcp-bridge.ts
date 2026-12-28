@@ -55,7 +55,7 @@ export class YakScopeMcpBridge {
     this.onStatusMessage = callbacks?.onStatusMessage;
 
     this.app = new App(
-      { name: 'YakScope', version: '0.5.0' },
+      { name: 'YakScope', version: '0.6.0' },
       {},
       { autoResize: false },
     );
@@ -204,7 +204,36 @@ export class YakScopeMcpBridge {
     }
   }
 
-  public async sync(options?: { useSample?: boolean }): Promise<void> {
+  public async attachBrief(
+    title: string,
+    briefText: string,
+    groupLabel = 'YakScope continuation',
+  ): Promise<void> {
+    if (!this.connected) return;
+    await this.app.updateModelContext({
+      content: [
+        {
+          type: 'text',
+          text: briefText,
+          _meta: {
+            'com.google.antigravity/ui': {
+              label: title,
+              description: `${this.store.config.projectName} · continuation brief`,
+              group: { label: groupLabel },
+            },
+          },
+        } as Parameters<App['updateModelContext']>[0]['content'] extends Array<infer T>
+          ? T
+          : never,
+      ],
+    });
+  }
+
+  public async setStorageMode(mode: 'local' | 'repo'): Promise<void> {
+    await this.mutate({ type: 'set_storage_mode', storageMode: mode });
+  }
+
+  public async sync(options?: { useSample?: boolean; keepDay?: boolean }): Promise<void> {
     if (!this.connected) return;
     const result = await this.app.callServerTool({
       name: 'yakscope_sync',
@@ -215,7 +244,7 @@ export class YakScopeMcpBridge {
       },
     });
     if (isPayload(result.structuredContent)) {
-      this.applyPayload(result.structuredContent, { keepDay: false });
+      this.applyPayload(result.structuredContent, { keepDay: options?.keepDay ?? false });
     }
   }
 
@@ -245,7 +274,12 @@ export class YakScopeMcpBridge {
     return this.mutationQueue;
   }
 
-  public async branch(parentId: string, title: string, role: NodeRole): Promise<void> {
+  public async branch(
+    parentId: string,
+    title: string,
+    role: NodeRole,
+    promptText?: string,
+  ): Promise<void> {
     if (!this.connected) return;
     const result = await this.app.callServerTool({
       name: 'yakscope_branch',
@@ -254,6 +288,7 @@ export class YakScopeMcpBridge {
         parentId,
         title,
         role,
+        ...(promptText?.trim() ? { promptText: promptText.trim() } : {}),
       },
     });
     if (isPayload(result.structuredContent)) {

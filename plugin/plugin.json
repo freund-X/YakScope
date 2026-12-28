@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yakscope",
   "displayName": "YakScope",
-  "version": "0.5.0",
-  "description": "Map the yaks you've shaved — an interactive build map of your AI coding conversations, git branches, file collisions, and scope drift.",
+  "version": "0.6.0",
+  "description": "Local-first build map with Product Memory, Open Loops, Product/Layers views, verification tracking, subagent rollups, and continuation briefs.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Open YakScope to map this repository's conversations and branches",

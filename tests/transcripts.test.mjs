@@ -18,7 +18,7 @@ async function loadModule(relPath) {
   return import(url);
 }
 
-const { scanAntigravityTranscripts } = await loadModule('server/transcripts.ts');
+const { scanAntigravityTranscripts, scanAntigravityTranscriptsWithStats } = await loadModule('server/transcripts.ts');
 
 test('scanAntigravityTranscripts backfills only matching workspace conversations and excludes graph files', async () => {
   const brainDir = mkdtempSync(path.join(os.tmpdir(), 'yakscope-brain-'));
@@ -382,5 +382,115 @@ test('scanAntigravityTranscripts creates and reuses transcript-index.json when d
   } finally {
     rmSync(brainDir, { recursive: true, force: true });
     rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('scanAntigravityTranscriptsWithStats rolls up nested subagents, extracts Open Loops, excerpts, and testRuns', async () => {
+  const brainDir = mkdtempSync(path.join(os.tmpdir(), 'yakscope-brain-v6-'));
+  const targetWs = path.join(os.tmpdir(), 'RollupRepo');
+  const parentId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const childId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const grandChildId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+  try {
+    for (const [id, lines, extraFiles] of [
+      [
+        parentId,
+        [
+          JSON.stringify({
+            type: 'USER_INPUT',
+            source: 'USER_EXPLICIT',
+            created_at: '2026-12-26T10:00:00Z',
+            content: '<USER_REQUEST>Build Open Loops extractor</USER_REQUEST>',
+          }),
+          JSON.stringify({
+            type: 'PLANNER_RESPONSE',
+            created_at: '2026-12-26T10:01:00Z',
+            tool_calls: [
+              { name: 'edit_file', args: { Path: path.join(targetWs, 'server', 'index.ts') } },
+              { name: 'invoke_subagent', args: { Role: 'Child Helper', Prompt: 'Edit parser' } },
+              { name: 'run_command', args: { CommandLine: 'npm test' } },
+            ],
+            tool_results: [{ conversationId: childId }],
+            content: 'I have implemented the core hook.\n\n## Next steps\n- Add retry backoff for sync\n- [ ] Document diagnostics panel',
+          }),
+        ],
+        {
+          'task.md': '# Tasks\n- [x] Done item\n- [ ] Pending task from artifact\n',
+        },
+      ],
+      [
+        childId,
+        [
+          JSON.stringify({
+            type: 'USER_INPUT',
+            source: 'SUBAGENT',
+            created_at: '2026-12-26T10:02:00Z',
+            content: 'You are Subagent A ("Parser Engineer"). Do parser work.',
+          }),
+          JSON.stringify({
+            type: 'PLANNER_RESPONSE',
+            created_at: '2026-12-26T10:03:00Z',
+            tool_calls: [
+              { name: 'edit_file', args: { Path: path.join(targetWs, 'src', 'parser.ts') } },
+            ],
+            tool_results: [{ conversationId: grandChildId }],
+          }),
+        ],
+        {},
+      ],
+      [
+        grandChildId,
+        [
+          JSON.stringify({
+            type: 'USER_INPUT',
+            source: 'SUBAGENT',
+            created_at: '2026-12-26T10:04:00Z',
+            content: 'You are Subagent B ("Test Engineer"). Add tests.',
+          }),
+          JSON.stringify({
+            type: 'PLANNER_RESPONSE',
+            created_at: '2026-12-26T10:05:00Z',
+            tool_calls: [
+              { name: 'edit_file', args: { Path: path.join(targetWs, 'tests', 'parser.test.mjs') } },
+            ],
+          }),
+        ],
+        {},
+      ],
+    ]) {
+      const convDir = path.join(brainDir, id);
+      const logDir = path.join(convDir, '.system_generated', 'logs');
+      mkdirSync(logDir, { recursive: true });
+      writeFileSync(path.join(logDir, 'transcript.jsonl'), `${lines.join('\n')}\n`);
+      for (const [name, content] of Object.entries(extraFiles)) {
+        writeFileSync(path.join(convDir, name), content);
+      }
+    }
+
+    const { conversations, stats } = await scanAntigravityTranscriptsWithStats({
+      workspacePath: targetWs,
+      brainDir,
+    });
+
+    assert.equal(conversations.length, 1);
+    assert.equal(stats.subagentsRolledUp, 2);
+    const parent = conversations[0];
+    assert.deepEqual(
+      new Set(parent.filesTouched),
+      new Set(['server/index.ts', 'src/parser.ts', 'tests/parser.test.mjs']),
+    );
+    assert.equal(parent.subagents?.length, 2);
+    assert.equal(parent.subagents?.find((s) => s.id === childId)?.depth, 1);
+    assert.equal(parent.subagents?.find((s) => s.id === grandChildId)?.depth, 2);
+    assert.equal(parent.reportedImplemented, true);
+    assert.equal(parent.testRuns?.length, 1);
+    assert.equal(parent.testRuns?.[0].command, 'npm test');
+    assert.ok(parent.assistantExcerpts?.length > 0);
+    assert.ok(parent.extractedOpenLoops?.some((l) => l.title.includes('Pending task from artifact')));
+    assert.ok(parent.extractedOpenLoops?.some((l) => l.title.includes('Add retry backoff')));
+    assert.ok(parent.extractedOpenLoops?.some((l) => l.title.includes('Document diagnostics panel')));
+  } finally {
+    rmSync(brainDir, { recursive: true, force: true });
   }
 });

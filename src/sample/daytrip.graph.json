@@ -279,6 +279,30 @@
       "commitsCount": 9,
       "filesTouched": ["src/splits/settleView.tsx", "src/splits/receipts.ts", "src/splits/currency.ts", "src/splits/settle.ts", "src/splits/items.ts", "tests/splits.ts"],
       "summary": "Collapses messy back-and-forth IOUs into the fewest possible transfers with a clean share card.",
+      "workCategory": "feature",
+      "intent": "Reduce multi-person weekend settlement transfers to the minimum count.",
+      "reportedImpact": "Shareable summary card ready for group chats; rounding edge case tracked separately.",
+      "implementationStage": "edited",
+      "checks": [
+        {
+          "id": "chk-sample-tests-stale",
+          "kind": "tests",
+          "status": "stale",
+          "recordedAt": "2026-12-26T14:00:00Z",
+          "command": "npm test -- splits",
+          "source": "hook",
+          "invalidatedAt": "2026-12-27T18:20:00Z",
+          "invalidatedReason": "New edits to settleView.tsx recorded after check"
+        },
+        {
+          "id": "chk-sample-review",
+          "kind": "review",
+          "status": "passed",
+          "recordedAt": "2026-12-27T16:10:00Z",
+          "note": "No reciprocal payment pairs generated",
+          "source": "manual"
+        }
+      ],
       "keyDecisions": [
         "Never ask someone to pay both ways.",
         "Include a copyable summary message for group chats.",
@@ -487,5 +511,45 @@
     { "from": "totals", "to": "photos", "type": "tangent", "weight": 0.27, "bend": 0 },
     { "from": "scraper", "to": "packing", "type": "pruned-tether", "weight": 0.39, "bend": 0 },
     { "from": "scraper", "to": "receipts", "type": "pruned-tether", "weight": 0.32, "bend": 0 }
+  ],
+  "openLoops": [
+    {
+      "id": "loop-sample-1",
+      "title": "Add multi-currency rounding test cases",
+      "detail": "Verify EUR and JPY splits alongside USD 3-way dinners.",
+      "status": "open",
+      "sourceConversationId": "rounding",
+      "featureId": "splits",
+      "implementedByConversationIds": [],
+      "files": ["tests/rounding.ts", "src/splits/currency.ts"],
+      "createdAt": "2026-12-26T11:00:00Z",
+      "updatedAt": "2026-12-27T12:00:00Z",
+      "source": "transcript"
+    },
+    {
+      "id": "loop-sample-2",
+      "title": "Share card export & accessibility polish",
+      "detail": "Copyable summary shipped; keyboard copy confirmation and high-contrast export remain.",
+      "status": "partial",
+      "progressNote": "2 of 3 done: plain-text copy shipped; toast confirmation pending.",
+      "sourceConversationId": "settle",
+      "featureId": "splits",
+      "implementedByConversationIds": ["settle"],
+      "files": ["src/splits/settleView.tsx"],
+      "createdAt": "2026-12-25T09:30:00Z",
+      "updatedAt": "2026-12-28T09:00:00Z",
+      "source": "ai"
+    },
+    {
+      "id": "loop-sample-3",
+      "title": "Re-verify rainy-day swap undo animation",
+      "status": "verified",
+      "sourceConversationId": "weather",
+      "featureId": "plans",
+      "implementedByConversationIds": ["weather"],
+      "createdAt": "2026-12-21T10:00:00Z",
+      "updatedAt": "2026-12-22T15:00:00Z",
+      "source": "manual"
+    }
   ]
 }

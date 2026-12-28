@@ -22,17 +22,27 @@ import {
 } from './themes';
 import {
   ALL_LEGEND_ROLES,
+  DEFAULT_MEMORY_CONFIG,
   EDGE_LABELS,
   LEGEND_SHORT_LABELS,
+  OPEN_LOOP_STATUS_LABELS,
   ROLE_LABELS,
+  STAGE_LABELS,
   STATUS_LABELS,
   TOOL_LABELS,
+  VERIFICATION_KIND_LABELS,
+  WORK_CATEGORY_LABELS,
   isFeatureEntity,
   type ConversationEntity,
   type EffectiveStatus,
+  type ImplementationStage,
   type MapEntity,
+  type MapLensMode,
   type NodeRole,
+  type OpenLoopStatus,
+  type VerificationKind,
   type ViewGranularity,
+  type WorkCategory,
   type YakScopeMutation,
 } from './types';
 
@@ -41,10 +51,11 @@ export interface ExplorerAdapter {
   canAttachContext?: () => boolean;
   canOpenFile?: () => boolean;
   onAttachContext?: (entity: MapEntity, payloadJson: string) => Promise<void> | void;
+  onAttachBrief?: (title: string, briefText: string, groupLabel?: string) => Promise<void> | void;
   onGuardrailAction?: (insight: GuardrailInsight) => Promise<void> | void;
   onOpenFile?: (repoRelativePath: string) => Promise<void> | void;
   onMutate?: (mutation: YakScopeMutation) => Promise<void> | void;
-  onBranch?: (parentId: string, title: string, role: NodeRole) => Promise<void> | void;
+  onBranch?: (parentId: string, title: string, role: NodeRole, promptText?: string) => Promise<void> | void;
   onSync?: () => Promise<void> | void;
   onToggleSample?: (useSample: boolean) => Promise<void> | void;
 }
@@ -72,6 +83,8 @@ const ICONS: Record<string, string> = {
   sync: 'M21 12a9 9 0 0 1-15.4 6.4L3 16M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M3 21v-5h5',
   theme: 'M12 3a9 9 0 1 0 0 18 2 2 0 0 0 1.6-3.2 2 2 0 0 1 1.6-3.2H18a3 3 0 0 0 3-3A8.6 8.6 0 0 0 12 3zM7.5 11.5h.01M10.5 7.5h.01M15 8h.01',
   pan: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  loop: 'M4 12a8 8 0 0 1 14-5.3L20 4v5h-5l2-2A6 6 0 1 0 18 14h2a8 8 0 0 1-16-2z',
+  diag: 'M3 12h4l3-8 4 16 3-8h4',
 };
 
 const svg = (name: string): string =>
@@ -201,6 +214,24 @@ export class ProjectMindUI {
   private browsePop = $('browse');
   private decayPop = $('decay');
   private modePop = $('modes');
+  private loopsPop = document.getElementById('loops-pop');
+  private loopsBtn = document.getElementById('loops-btn') as HTMLButtonElement | null;
+  private loopsBadge = document.getElementById('loops-badge');
+  private diagPop = document.getElementById('diag-pop');
+  private diagBtn = document.getElementById('diag-btn') as HTMLButtonElement | null;
+  private lensToggleEl = document.getElementById('lens-toggle');
+  private liveSettingsSection = document.getElementById('live-settings-section');
+  private storagePathHint = document.getElementById('storage-path-hint');
+  private archivedToggleBtn = document.getElementById('archived-toggle');
+  private memEnabledBtn = document.getElementById('memory-enabled-toggle');
+  private memHistBtn = document.getElementById('memory-historical-toggle');
+  private memLimitInput = document.getElementById('memory-limit') as HTMLInputElement | null;
+  private memUsageOut = document.getElementById('memory-usage-out');
+  private memStatusHint = document.getElementById('memory-status-hint');
+  private memPauseBtn = document.getElementById('memory-pause-btn') as HTMLButtonElement | null;
+  private memRunBtn = document.getElementById('memory-run-btn') as HTMLButtonElement | null;
+  private memClearBtn = document.getElementById('memory-clear-btn') as HTMLButtonElement | null;
+  private loopFilter: OpenLoopStatus | 'active' | 'done' | 'all' = 'active';
   private modeTriggerBtn = document.getElementById('mode-trigger') as HTMLButtonElement | null;
   private modeTriggerIcon = document.getElementById('mode-trigger-icon');
   private themePop = document.getElementById('themes');
@@ -398,17 +429,19 @@ export class ProjectMindUI {
     `;
   }
 
-  private togglePopover(target?: 'browse' | 'decay' | 'modes' | 'themes'): void {
+  private togglePopover(target?: 'browse' | 'decay' | 'modes' | 'themes' | 'loops' | 'diag'): void {
     if (target) {
       this.dismissThemeCoach();
     }
-    const map: Record<'browse' | 'decay' | 'modes' | 'themes', HTMLElement | null> = {
+    const map: Record<'browse' | 'decay' | 'modes' | 'themes' | 'loops' | 'diag', HTMLElement | null> = {
       browse: this.browsePop,
       decay: this.decayPop,
       modes: this.modePop,
       themes: this.themePop,
+      loops: this.loopsPop,
+      diag: this.diagPop,
     };
-    for (const name of ['browse', 'decay', 'modes', 'themes'] as const) {
+    for (const name of ['browse', 'decay', 'modes', 'themes', 'loops', 'diag'] as const) {
       const el = map[name];
       if (!el) continue;
       el.hidden = name === target ? !el.hidden : true;
@@ -416,11 +449,23 @@ export class ProjectMindUI {
     if (target === 'themes' && this.themePop && !this.themePop.hidden) {
       this.anchorToThemeTrigger(this.themePop);
     }
+    if (target === 'loops' && this.loopsPop && !this.loopsPop.hidden) {
+      this.renderLoopsPopover();
+    }
+    if (target === 'diag' && this.diagPop && !this.diagPop.hidden) {
+      this.renderDiagnosticsPopover();
+    }
     if (this.modeTriggerBtn) {
       this.modeTriggerBtn.setAttribute('aria-expanded', String(!this.modePop.hidden));
     }
     if (this.themeTriggerBtn && this.themePop) {
       this.themeTriggerBtn.setAttribute('aria-expanded', String(!this.themePop.hidden));
+    }
+    if (this.loopsBtn && this.loopsPop) {
+      this.loopsBtn.setAttribute('aria-expanded', String(!this.loopsPop.hidden));
+    }
+    if (this.diagBtn && this.diagPop) {
+      this.diagBtn.setAttribute('aria-expanded', String(!this.diagPop.hidden));
     }
   }
 
@@ -902,6 +947,25 @@ export class ProjectMindUI {
 
     this.renderAttentionStrip();
 
+    // Update Product/Layers lens toggle and Open Loops badge
+    this.lensToggleEl?.querySelectorAll<HTMLButtonElement>('[data-lens-mode]').forEach((btn) => {
+      const active = btn.dataset.lensMode === this.store.lensMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    const activeLoopsCount = this.store.getOpenLoops('active').length;
+    if (this.loopsBadge) {
+      this.loopsBadge.hidden = activeLoopsCount === 0;
+      this.loopsBadge.textContent = activeLoopsCount > 0 ? String(activeLoopsCount) : '';
+    }
+    if (this.loopsPop && !this.loopsPop.hidden) {
+      this.renderLoopsPopover();
+    }
+    if (this.diagPop && !this.diagPop.hidden) {
+      this.renderDiagnosticsPopover();
+    }
+    this.renderLiveSettings();
+
     // Active file highlight filter pill
     if (this.store.highlightedFile) {
       this.filePill.hidden = false;
@@ -1150,10 +1214,18 @@ export class ProjectMindUI {
       : false;
 
     let html = `
-      <h2>${esc(snap.title)}</h2>
+      <div class="inspector-title-row">
+        <h2>${esc(snap.title)}</h2>
+        ${this.store.day === this.store.graph.maxDay && !(isFeat && snap.isLayerPlatform)
+          ? `<button type="button" class="rename-btn" id="rename-entity-btn" title="Rename" aria-label="Rename ${esc(snap.title)}">✎</button>`
+          : ''
+        }
+      </div>
       <div class="badges">
         ${badge(ROLE_LABELS[role], col)}
         ${badge(statusText, dead ? roleColors.ghost : light ? '#0d7a5f' : '#86e3c3')}
+        ${!isFeat && snap.workCategory ? badge(WORK_CATEGORY_LABELS[snap.workCategory], '#bba2ff') : ''}
+        ${!isFeat && snap.implementationStage ? badge(STAGE_LABELS[snap.implementationStage], '#63dff5') : ''}
         ${isFeat
           ? badge(`${list.length} ${list.length === 1 ? 'thread' : 'threads'}`)
           : badge(TOOL_LABELS[snap.sourceTool]) + badge(st === 'shipped' ? 'Merged' : 'Unmerged')
@@ -1161,7 +1233,16 @@ export class ProjectMindUI {
       </div>
     `;
 
-    if (isFeat && this.store.day === this.store.graph.maxDay) {
+    if (!isFeat && (snap.intent || snap.reportedImpact)) {
+      html += `
+        <div class="intent-box">
+          ${snap.intent ? `<div><b>Intent:</b> ${esc(snap.intent)}</div>` : ''}
+          ${snap.reportedImpact ? `<div><b>Impact:</b> ${esc(snap.reportedImpact)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    if (isFeat && !snap.isLayerPlatform && this.store.day === this.store.graph.maxDay) {
       html += `
         <div class="scope-toggle-row">
           <button type="button" class="scope-toggle-btn${isOriginalScope ? ' is-on' : ''}" id="toggle-original-scope" aria-pressed="${isOriginalScope ? 'true' : 'false'}">
@@ -1173,8 +1254,22 @@ export class ProjectMindUI {
 
     if (!isFeat) {
       html += `<div class="row branch">${svg('branch')}<code>${esc(snap.gitBranch)}</code></div>`;
+      if (this.store.day === this.store.graph.maxDay && this.store.lensMode === 'product') {
+        const workOpts = (['feature', 'supporting', 'side', 'admin'] as WorkCategory[])
+          .map((cat) => `<option value="${cat}"${snap.workCategory === cat ? ' selected' : ''}>${WORK_CATEGORY_LABELS[cat]}</option>`)
+          .join('');
+        html += `
+          <div class="feature-assign-row">
+            <label for="work-category-select">Category</label>
+            <select id="work-category-select" class="feature-select">
+              <option value=""${!snap.workCategory ? ' selected' : ''}>Unclassified</option>
+              ${workOpts}
+            </select>
+          </div>
+        `;
+      }
       if (this.adapter.mode === 'mcp-app' && this.store.meta.mode === 'live' && this.store.day === this.store.graph.maxDay) {
-        const featOptions = this.store.graph.features
+        const featOptions = this.store.getProductFeatures()
           .map(
             (f) =>
               `<option value="${esc(f.id)}"${snap.featureId === f.id ? ' selected' : ''}>${esc(f.title)}</option>`,
@@ -1290,6 +1385,120 @@ export class ProjectMindUI {
       `;
     } else if (snap.keyDecisions.length > 0) {
       html += `<h4>Key decisions</h4><ul>${snap.keyDecisions.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
+    }
+
+    // 1b. Implementation & Verification Checks (conversation level)
+    if (!isFeat) {
+      const checks = snap.checks ?? [];
+      const latestByKind = new Map<VerificationKind, { status: string; note?: string; command?: string; reason?: string }>();
+      for (const chk of checks) {
+        if (!latestByKind.has(chk.kind)) {
+          latestByKind.set(chk.kind, {
+            status: chk.status,
+            note: chk.note,
+            command: chk.command,
+            reason: chk.invalidatedReason,
+          });
+        }
+      }
+      const curStage: ImplementationStage = snap.implementationStage ?? (files.length > 0 ? 'edited' : 'discussed');
+      const stageOpts = (['discussed', 'proposed', 'code-suggested', 'reported', 'edited', 'verified'] as ImplementationStage[])
+        .map((s) => `<option value="${s}"${curStage === s ? ' selected' : ''}>${STAGE_LABELS[s]}</option>`)
+        .join('');
+      const hasStale = [...latestByKind.values()].some((v) => v.status === 'stale');
+
+      html += `
+        <details class="inspector-accordion"${hasStale || checks.length > 0 ? ' open' : ''}>
+          <summary class="inspector-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title">Verification</span>
+            <span class="acc-preview">${esc(STAGE_LABELS[curStage])}${hasStale ? ' · stale' : ''}</span>
+          </summary>
+          <div class="inspector-accordion-body">
+            <div class="feature-assign-row" style="margin-bottom:6px">
+              <label for="stage-select">Stage</label>
+              <select id="stage-select" class="feature-select">${stageOpts}</select>
+            </div>
+            <div class="verify-grid">
+              ${(['review', 'tests', 'acceptance'] as VerificationKind[])
+                .map((kind) => {
+                  const rec = latestByKind.get(kind);
+                  const stateCls = rec ? `is-${rec.status}` : 'is-none';
+                  const stateLabel = rec
+                    ? rec.status === 'passed'
+                      ? '✓ Pass'
+                      : rec.status === 'failed'
+                        ? '✕ Fail'
+                        : '⚠ Stale'
+                    : '—';
+                  const tip = rec?.reason || rec?.note || rec?.command || '';
+                  return `
+                    <div class="verify-row" title="${esc(tip)}">
+                      <span>${VERIFICATION_KIND_LABELS[kind]}</span>
+                      <span class="verify-state ${stateCls}">${stateLabel}</span>
+                      <span class="verify-btns">
+                        <button type="button" class="loop-mini-btn" data-check-kind="${kind}" data-check-status="passed">Pass</button>
+                        <button type="button" class="loop-mini-btn" data-check-kind="${kind}" data-check-status="failed">Fail</button>
+                      </span>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        </details>
+      `;
+    }
+
+    // 1c. Open Loops scoped to this conversation or feature
+    const entityLoops = this.store.getOpenLoopsForEntity(snap);
+    const openEntityLoopsCount = entityLoops.filter((l) => l.status === 'open' || l.status === 'partial').length;
+    html += `
+      <details class="inspector-accordion"${openEntityLoopsCount > 0 ? ' open' : ''}>
+        <summary class="inspector-accordion-summary">
+          ${chevronSvg}
+          <span class="acc-title">Open Loops · ${entityLoops.length}</span>
+          ${openEntityLoopsCount > 0 ? `<span class="acc-preview">${openEntityLoopsCount} active</span>` : ''}
+        </summary>
+        <div class="inspector-accordion-body">
+          ${entityLoops.length > 0
+            ? `<div class="loop-list">
+                ${entityLoops.map((l) => this.renderLoopCardHtml(l, false)).join('')}
+              </div>`
+            : '<p style="margin:2px 0 6px;font-size:12px">No open loops linked here yet.</p>'
+          }
+          <form class="loop-add-form" id="inspector-add-loop">
+            <input class="field field-compact" id="inspector-loop-title" placeholder="Add follow-up or recommendation…" maxlength="140" />
+            <button type="submit" class="loop-mini-btn">Add</button>
+          </form>
+        </div>
+      </details>
+    `;
+
+    // 1d. Rolled-up Subagents accordion
+    if (!isFeat && snap.subagents && snap.subagents.length > 0) {
+      html += `
+        <details class="inspector-accordion">
+          <summary class="inspector-accordion-summary">
+            ${chevronSvg}
+            <span class="acc-title">Subagents · ${snap.subagents.length}</span>
+            <span class="acc-preview">Rolled up</span>
+          </summary>
+          <div class="inspector-accordion-body">
+            ${snap.subagents
+              .map(
+                (sub) => `
+                <div class="subagent-row">
+                  <b>${esc(sub.title)}</b>
+                  <div class="subagent-meta">depth ${sub.depth} · ${sub.filesTouched.length} file${sub.filesTouched.length === 1 ? '' : 's'}</div>
+                  ${sub.summary ? `<div style="margin-top:3px;font-size:11.5px;color:#9ba8be">${esc(sub.summary)}</div>` : ''}
+                </div>
+              `,
+              )
+              .join('')}
+          </div>
+        </details>
+      `;
     }
 
     // 2. Code collisions accordion (strictly real substantive source files)
@@ -1488,7 +1697,11 @@ export class ProjectMindUI {
       this.store.meta.mode === 'live'
         ? `${this.store.meta.storageMode}-tracked · live`
         : 'sample project';
-    html += `<div class="inspector-source">Source · .yakscope/graph.json (${esc(sourceTag)})</div>`;
+    const sourcePath =
+      this.store.meta.storageMode === 'local' && this.store.meta.mode === 'live'
+        ? 'local store · outside repo'
+        : '.yakscope/graph.json';
+    html += `<div class="inspector-source">Source · ${esc(sourcePath)} (${esc(sourceTag)})</div>`;
 
     this.detailEl.innerHTML = html;
     if (preserveScroll) {
@@ -1514,6 +1727,60 @@ export class ProjectMindUI {
       actions += `<button type="button" class="action danger" id="kill">Kill &amp; Prune</button>`;
     }
     this.actionsEl.innerHTML = actions;
+
+    // Bind inline rename button
+    this.detailEl.querySelector('#rename-entity-btn')?.addEventListener('click', () => {
+      this.openRenameModal(entity);
+    });
+
+    // Bind Work Category & Stage selectors
+    this.detailEl.querySelector<HTMLSelectElement>('#work-category-select')?.addEventListener('change', (e) => {
+      const val = (e.currentTarget as HTMLSelectElement).value as WorkCategory | '';
+      if (!val) return;
+      this.store.setWorkCategory(entity.id, val);
+      this.adapter.onMutate?.({ type: 'set_work_category', id: entity.id, workCategory: val });
+      this.notify('Updated category', WORK_CATEGORY_LABELS[val]);
+    });
+
+    this.detailEl.querySelector<HTMLSelectElement>('#stage-select')?.addEventListener('change', (e) => {
+      const val = (e.currentTarget as HTMLSelectElement).value as ImplementationStage;
+      this.store.setImplementationStage(entity.id, val);
+      this.adapter.onMutate?.({ type: 'set_implementation_stage', id: entity.id, stage: val });
+      this.notify('Updated stage', STAGE_LABELS[val]);
+    });
+
+    // Bind verification check buttons
+    this.detailEl.querySelectorAll<HTMLButtonElement>('[data-check-kind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.checkKind as VerificationKind;
+        const status = btn.dataset.checkStatus as 'passed' | 'failed';
+        this.store.recordCheck(entity.id, kind, status);
+        this.adapter.onMutate?.({ type: 'record_check', id: entity.id, kind, status });
+        this.notify(`${VERIFICATION_KIND_LABELS[kind]} recorded`, status === 'passed' ? 'Passed' : 'Failed');
+      });
+    });
+
+    // Bind Inspector Open Loops add & status actions
+    this.bindLoopActions(this.detailEl);
+    this.detailEl.querySelector<HTMLFormElement>('#inspector-add-loop')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = this.detailEl.querySelector<HTMLInputElement>('#inspector-loop-title');
+      const title = input?.value.trim() ?? '';
+      if (!title) return;
+      const sourceConvId = isFeat
+        ? (this.store.getMembers(snap.id, false)[0]?.id ?? snap.id)
+        : snap.id;
+      const featId = isFeat ? (snap.isLayerPlatform ? null : snap.id) : snap.featureId;
+      this.store.addOpenLoop({ title, sourceConversationId: sourceConvId, featureId: featId });
+      this.adapter.onMutate?.({
+        type: 'add_open_loop',
+        title,
+        sourceConversationId: sourceConvId,
+        featureId: featId,
+      });
+      if (input) input.value = '';
+      this.notify('Open loop added', title);
+    });
 
     // Bind Original Scope toggle on Feature platforms
     if (isFeat) {
@@ -1671,14 +1938,232 @@ export class ProjectMindUI {
     });
   }
 
-  private openBranchModal(parent: MapEntity, prefillTitle: string, defaultRole: NodeRole): void {
+  private openRenameModal(entity: MapEntity): void {
+    const isFeat = isFeatureEntity(entity);
     this.openModal(
-      'Branch new conversation',
+      isFeat ? 'Rename feature' : 'Rename conversation',
       `
-        <p>Spawn a new Antigravity conversation linked from “${esc(parent.title)}” and move the <em>You Are Here</em> beacon to it.</p>
+        <form id="rename-form">
+          <label for="rename-input" class="field-label">Display title</label>
+          <input id="rename-input" class="field" value="${esc(entity.title)}" required maxlength="${isFeat ? 60 : 80}" autocomplete="off" />
+          <div class="row" style="gap:8px;margin-top:8px">
+            <button type="button" class="action" id="rename-cancel">Cancel</button>
+            <button type="submit" class="primary action">Save title</button>
+          </div>
+        </form>
+      `,
+    );
+    const input = this.modalEl.querySelector<HTMLInputElement>('#rename-input')!;
+    input.focus();
+    input.select();
+    this.modalEl.querySelector('#rename-cancel')?.addEventListener('click', () => this.modalEl.close());
+    this.modalEl.querySelector('#rename-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const next = input.value.trim();
+      if (!next) return;
+      this.modalEl.close();
+      if (isFeat) {
+        this.store.renameFeature(entity.id, next);
+        this.adapter.onMutate?.({ type: 'rename_feature', id: entity.id, title: next });
+      } else {
+        this.store.renameConversation(entity.id, next);
+        this.adapter.onMutate?.({ type: 'rename_conversation', id: entity.id, title: next });
+      }
+      this.notify('Renamed', next);
+    });
+  }
+
+  private renderLoopCardHtml(loop: ReturnType<ProjectMindStore['getOpenLoops']>[number], showSource: boolean): string {
+    const sourceConv = this.store.getConversation(loop.sourceConversationId);
+    const isClosed = loop.status === 'verified' || loop.status === 'implemented';
+    const isDeferred = loop.status === 'deferred' || loop.status === 'dismissed';
+    return `
+      <div class="loop-card" data-loop-id="${esc(loop.id)}">
+        <div class="loop-card-head">
+          <span class="loop-card-title">${esc(loop.title)}</span>
+          <span class="loop-status-pill is-${esc(loop.status)}">${esc(OPEN_LOOP_STATUS_LABELS[loop.status])}</span>
+        </div>
+        ${loop.detail ? `<div class="loop-card-note">${esc(loop.detail)}</div>` : ''}
+        ${loop.progressNote ? `<div class="loop-card-note"><b>Progress:</b> ${esc(loop.progressNote)}</div>` : ''}
+        ${showSource && sourceConv
+          ? `<button type="button" class="loop-mini-btn" style="align-self:flex-start" data-id="${esc(sourceConv.id)}">From: ${esc(sourceConv.title)}</button>`
+          : ''
+        }
+        <div class="loop-card-actions">
+          ${!isClosed ? `<button type="button" class="loop-mini-btn" data-loop-set="${esc(loop.id)}" data-loop-status="verified">Verify</button>` : ''}
+          ${loop.status === 'open' || loop.status === 'partial'
+            ? `<button type="button" class="loop-mini-btn" data-loop-set="${esc(loop.id)}" data-loop-status="deferred">Defer</button>
+               <button type="button" class="loop-mini-btn" data-loop-set="${esc(loop.id)}" data-loop-status="dismissed">Dismiss</button>`
+            : ''
+          }
+          ${isClosed || isDeferred
+            ? `<button type="button" class="loop-mini-btn" data-loop-set="${esc(loop.id)}" data-loop-status="open">Reopen</button>`
+            : ''
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  private bindLoopActions(root: HTMLElement): void {
+    root.querySelectorAll<HTMLButtonElement>('[data-loop-set]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.loopSet!;
+        const status = btn.dataset.loopStatus as OpenLoopStatus;
+        this.store.updateOpenLoop(id, { status });
+        this.adapter.onMutate?.({ type: 'update_open_loop', id, status });
+        this.notify('Open Loop updated', OPEN_LOOP_STATUS_LABELS[status]);
+      });
+    });
+  }
+
+  private renderLoopsPopover(): void {
+    if (!this.loopsPop) return;
+    const allLoops = this.store.getOpenLoops('all');
+    const filtered = allLoops.filter((l) => {
+      if (this.loopFilter === 'all') return true;
+      if (this.loopFilter === 'active') return l.status === 'open' || l.status === 'partial';
+      if (this.loopFilter === 'done') return l.status === 'implemented' || l.status === 'verified';
+      return l.status === this.loopFilter;
+    });
+
+    const filters: Array<{ key: OpenLoopStatus | 'active' | 'done' | 'all'; label: string }> = [
+      { key: 'active', label: `Active (${allLoops.filter((l) => l.status === 'open' || l.status === 'partial').length})` },
+      { key: 'done', label: 'Done' },
+      { key: 'deferred', label: 'Deferred' },
+      { key: 'all', label: `All (${allLoops.length})` },
+    ];
+
+    this.loopsPop.innerHTML = `
+      <div class="between">
+        <h3>Open Loops</h3>
+        <span class="setting-hint" style="margin:0">Unfinished recommendations</span>
+      </div>
+      <div class="loop-filters">
+        ${filters
+          .map(
+            (f) =>
+              `<button type="button" class="loop-filter-btn${this.loopFilter === f.key ? ' is-active' : ''}" data-loop-filter="${f.key}">${esc(f.label)}</button>`,
+          )
+          .join('')}
+      </div>
+      <form class="loop-add-form" id="pop-add-loop">
+        <input class="field field-compact" id="pop-loop-title" placeholder="Track a follow-up item…" maxlength="140" />
+        <button type="submit" class="loop-mini-btn">Add</button>
+      </form>
+      <div class="loop-list">
+        ${filtered.length > 0
+          ? filtered.map((l) => this.renderLoopCardHtml(l, true)).join('')
+          : '<p style="margin:8px 0">No items in this filter.</p>'
+        }
+      </div>
+    `;
+
+    this.loopsPop.querySelectorAll<HTMLButtonElement>('[data-loop-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.loopFilter = btn.dataset.loopFilter as OpenLoopStatus | 'active' | 'done' | 'all';
+        this.renderLoopsPopover();
+      });
+    });
+    this.bindLoopActions(this.loopsPop);
+    this.loopsPop.querySelector<HTMLFormElement>('#pop-add-loop')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = this.loopsPop?.querySelector<HTMLInputElement>('#pop-loop-title');
+      const title = input?.value.trim() ?? '';
+      if (!title) return;
+      const cur =
+        this.store.getCurrentConversation() ??
+        this.store.graph.conversations[0];
+      if (!cur) return;
+      this.store.addOpenLoop({ title, sourceConversationId: cur.id, featureId: cur.featureId });
+      this.adapter.onMutate?.({
+        type: 'add_open_loop',
+        title,
+        sourceConversationId: cur.id,
+        featureId: cur.featureId,
+      });
+      if (input) input.value = '';
+      this.renderLoopsPopover();
+    });
+  }
+
+  private renderDiagnosticsPopover(): void {
+    if (!this.diagPop) return;
+    const d = this.store.meta.diagnostics;
+    if (!d) {
+      this.diagPop.innerHTML = `
+        <h3>Diagnostics</h3>
+        <p style="margin-top:6px">Open YakScope in a live Antigravity workspace to view hook telemetry, transcript coverage, and storage diagnostics.</p>
+      `;
+      return;
+    }
+    this.diagPop.innerHTML = `
+      <div class="between">
+        <h3>Diagnostics</h3>
+        <span class="loop-status-pill ${d.conversationServiceAvailable ? 'is-verified' : 'is-deferred'}">${d.conversationServiceAvailable ? 'Live API' : 'Offline API'}</span>
+      </div>
+      <div class="diag-grid">
+        <div class="diag-tile"><small>Hooks logged</small><strong>${d.hookEventsCount}</strong></div>
+        <div class="diag-tile"><small>Transcripts</small><strong>${d.transcriptsMatched} / ${d.transcriptsScanned}</strong></div>
+        <div class="diag-tile"><small>Subagents rolled up</small><strong>${d.subagentsRolledUp}</strong></div>
+        <div class="diag-tile"><small>Cached titles</small><strong>${d.cachedConversationsCount}</strong></div>
+        <div class="diag-tile"><small>Archived skipped</small><strong>${d.archivedExcluded}</strong></div>
+        <div class="diag-tile"><small>Empty sessions</small><strong>${d.emptySessionsCount}</strong></div>
+      </div>
+      <p class="setting-hint"><b>Storage:</b> ${esc(d.storagePath)}</p>
+      <p class="setting-hint"><b>Git:</b> ${d.gitAvailable ? 'Available' : 'Not detected'}${d.lastHookAt ? ` · Last hook: ${esc(d.lastHookAt.slice(0, 19).replace('T', ' '))}` : ''}</p>
+    `;
+  }
+
+  private renderLiveSettings(): void {
+    if (!this.liveSettingsSection) return;
+    const showLive = this.adapter.mode === 'mcp-app' && this.store.meta.mode === 'live';
+    this.liveSettingsSection.hidden = !showLive;
+    if (!showLive) return;
+
+    const mode = this.store.meta.storageMode;
+    this.liveSettingsSection.querySelectorAll<HTMLButtonElement>('[data-storage-mode]').forEach((btn) => {
+      const active = btn.dataset.storageMode === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (this.storagePathHint) {
+      this.storagePathHint.textContent = this.store.meta.storagePath ?? '';
+    }
+
+    const mem = this.store.meta.memoryConfig ?? this.store.config.memory ?? DEFAULT_MEMORY_CONFIG;
+    const usage = this.store.meta.memoryUsage ?? this.store.graph.memoryUsage;
+    const pending = this.store.meta.pendingAnalysisCount ?? usage?.pendingCount ?? 0;
+
+    this.archivedToggleBtn?.setAttribute('aria-checked', String(mem.includeArchived));
+    this.memEnabledBtn?.setAttribute('aria-checked', String(mem.enabled));
+    this.memHistBtn?.setAttribute('aria-checked', String(mem.allowHistoricalAnalysis));
+    if (this.memLimitInput) this.memLimitInput.value = String(mem.dailyLimit);
+    if (this.memUsageOut) {
+      this.memUsageOut.textContent = `${usage?.analyzedToday ?? 0} / ${mem.dailyLimit}`;
+    }
+    if (this.memStatusHint) {
+      const statusText = !mem.enabled
+        ? 'Off · zero AI quota used.'
+        : mem.paused
+          ? `Paused · ${pending} pending.`
+          : `${pending} pending · bounded excerpts (≤ ${mem.maxExcerptChars} chars).`;
+      this.memStatusHint.textContent = statusText;
+    }
+    if (this.memPauseBtn) {
+      this.memPauseBtn.textContent = mem.paused ? 'Resume' : 'Pause';
+    }
+  }
+
+  private openBranchModal(parent: MapEntity, prefillTitle: string, defaultRole: NodeRole): void {
+    const initialBrief = this.store.buildContinuationBrief(parent);
+    this.openModal(
+      'Continue in Antigravity',
+      `
+        <p>Review or edit the continuation brief below, then attach it to this chat or spawn a linked follow-up conversation.</p>
         <form id="branch-form">
           <label for="branch-title" class="field-label">Conversation title</label>
-          <input id="branch-title" class="field" placeholder="e.g. Add airport shuttle split" value="${esc(prefillTitle)}" required maxlength="80" autocomplete="off" />
+          <input id="branch-title" class="field" placeholder="e.g. Add airport shuttle split" value="${esc(prefillTitle || `Continue · ${parent.title}`)}" required maxlength="80" autocomplete="off" />
           <label for="branch-role" class="field-label">Node role</label>
           <select id="branch-role" class="field">
             <option value="spike"${defaultRole === 'spike' ? ' selected' : ''}>Experiment / Spike</option>
@@ -1687,27 +2172,46 @@ export class ProjectMindUI {
             <option value="bugfix"${defaultRole === 'bugfix' ? ' selected' : ''}>Bugfix</option>
             <option value="pillar"${defaultRole === 'pillar' ? ' selected' : ''}>Roadmap Pillar</option>
           </select>
-          <div class="row" style="gap:8px;margin-top:6px">
-            <button type="button" class="action" id="branch-back">Cancel</button>
-            <button type="submit" class="primary action">Spawn Branch</button>
+          <label for="branch-brief" class="field-label">Continuation brief</label>
+          <textarea id="branch-brief" class="brief-textarea">${esc(initialBrief)}</textarea>
+          <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button type="button" class="action" id="branch-copy">Copy</button>
+            <button type="button" class="action" id="branch-attach">Attach to chat</button>
+            <button type="submit" class="primary action">Start New Thread</button>
           </div>
         </form>
       `,
     );
     const titleInput = this.modalEl.querySelector<HTMLInputElement>('#branch-title')!;
+    const briefInput = this.modalEl.querySelector<HTMLTextAreaElement>('#branch-brief')!;
     titleInput.focus();
     titleInput.select();
-    this.modalEl.querySelector('#branch-back')?.addEventListener('click', () => {
+
+    this.modalEl.querySelector('#branch-copy')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(briefInput.value).catch(() => {});
+      this.notify('Copied continuation brief', 'Ready to paste into a new chat.');
+    });
+    this.modalEl.querySelector('#branch-attach')?.addEventListener('click', () => {
+      const brief = briefInput.value;
+      const t = titleInput.value.trim() || parent.title;
       this.modalEl.close();
+      if (this.adapter.mode === 'mcp-app' && this.adapter.onAttachBrief) {
+        Promise.resolve(this.adapter.onAttachBrief(t, brief))
+          .then(() => this.notify('Continuation brief attached', 'Ready in your Antigravity composer.'))
+          .catch((err) => this.notify('Could not attach brief', err instanceof Error ? err.message : String(err)));
+      } else {
+        this.notifyAttachedContext(parent);
+      }
     });
     this.modalEl.querySelector('#branch-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const roleVal = this.modalEl.querySelector<HTMLSelectElement>('#branch-role')!.value as NodeRole;
       const branchTitle = titleInput.value;
+      const briefText = briefInput.value;
       this.modalEl.close();
       if (this.adapter.mode === 'mcp-app' && this.adapter.onBranch) {
         this.notify('Spawning branch…', branchTitle);
-        Promise.resolve(this.adapter.onBranch(parent.id, branchTitle, roleVal)).catch((err) => {
+        Promise.resolve(this.adapter.onBranch(parent.id, branchTitle, roleVal, briefText)).catch((err) => {
           this.notify('Branch failed', err instanceof Error ? err.message : String(err));
         });
         return;
@@ -1803,7 +2307,7 @@ export class ProjectMindUI {
   private onDocumentPointerDown = (e: PointerEvent): void => {
     if (
       !(e.target as HTMLElement | null)?.closest(
-        '.pop, #tune, #project, #mode-trigger, #theme-trigger, #theme-coach',
+        '.pop, #tune, #project, #mode-trigger, #theme-trigger, #theme-coach, #loops-btn, #diag-btn',
       )
     ) {
       this.togglePopover();
@@ -1841,6 +2345,103 @@ export class ProjectMindUI {
   };
 
   private bindEvents(): void {
+    // Product / Layers lens switch
+    this.lensToggleEl?.addEventListener('click', (e) => {
+      const mode = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-lens-mode]')
+        ?.dataset.lensMode as MapLensMode | undefined;
+      if (mode && mode !== this.store.lensMode) {
+        this.store.setLensMode(mode);
+        this.scene.flyTo(null, true);
+      }
+    });
+
+    // Open Loops & Diagnostics popovers
+    this.loopsBtn?.addEventListener('click', () => this.togglePopover('loops'));
+    this.diagBtn?.addEventListener('click', () => this.togglePopover('diag'));
+
+    // Live storage & Product Memory controls inside Settings
+    this.liveSettingsSection?.querySelectorAll<HTMLButtonElement>('[data-storage-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.storageMode as 'local' | 'repo';
+        if (mode === this.store.meta.storageMode) return;
+        this.adapter.onMutate?.({ type: 'set_storage_mode', storageMode: mode });
+        this.notify(
+          mode === 'local' ? 'Switched to local storage' : 'Switched to repo storage',
+          mode === 'local' ? 'Stored outside repo in plugin data.' : 'Stored in .yakscope/graph.json.',
+        );
+      });
+    });
+
+    this.archivedToggleBtn?.addEventListener('click', () => {
+      const cur = this.store.meta.memoryConfig ?? this.store.config.memory ?? DEFAULT_MEMORY_CONFIG;
+      this.adapter.onMutate?.({
+        type: 'set_memory_config',
+        patch: { includeArchived: !cur.includeArchived },
+      });
+    });
+
+    this.memEnabledBtn?.addEventListener('click', () => {
+      const cur = this.store.meta.memoryConfig ?? this.store.config.memory ?? DEFAULT_MEMORY_CONFIG;
+      this.adapter.onMutate?.({
+        type: 'set_memory_config',
+        patch: { enabled: !cur.enabled },
+      });
+    });
+
+    this.memHistBtn?.addEventListener('click', () => {
+      const cur = this.store.meta.memoryConfig ?? this.store.config.memory ?? DEFAULT_MEMORY_CONFIG;
+      this.adapter.onMutate?.({
+        type: 'set_memory_config',
+        patch: { allowHistoricalAnalysis: !cur.allowHistoricalAnalysis },
+      });
+    });
+
+    this.memLimitInput?.addEventListener('change', () => {
+      const n = Number(this.memLimitInput?.value ?? 20);
+      if (Number.isFinite(n)) {
+        this.adapter.onMutate?.({
+          type: 'set_memory_config',
+          patch: { dailyLimit: Math.max(1, Math.min(200, Math.round(n))) },
+        });
+      }
+    });
+
+    this.memPauseBtn?.addEventListener('click', () => {
+      const cur = this.store.meta.memoryConfig ?? this.store.config.memory ?? DEFAULT_MEMORY_CONFIG;
+      this.adapter.onMutate?.({
+        type: 'set_memory_config',
+        patch: { paused: !cur.paused },
+      });
+    });
+
+    this.memRunBtn?.addEventListener('click', () => {
+      const prompt = `Run a YakScope Product Memory pass on "${this.store.meta.workspacePath ?? this.store.config.projectName}": call yakscope_get_pending_analysis, analyze the returned bounded excerpts (semantic titles, product features, workCategory, intent, reportedImpact, Open Loops & partial completions), and save with yakscope_save_memory_analysis.`;
+      if (this.adapter.onAttachBrief) {
+        Promise.resolve(this.adapter.onAttachBrief('Run Product Memory pass', prompt, 'YakScope memory'))
+          .then(() => this.notify('Memory pass ready', 'Prompt attached to your Antigravity composer.'))
+          .catch((err) => this.notify('Could not attach prompt', err instanceof Error ? err.message : String(err)));
+      }
+    });
+
+    this.memClearBtn?.addEventListener('click', () => {
+      this.openModal(
+        'Clear Product Memory?',
+        `
+          <p>This removes AI-inferred titles/intents, AI-extracted Open Loops, and usage counters. Manual renames, manual feature assignments, tombstones, and manual checks are kept.</p>
+          <div class="row" style="gap:8px;margin-top:10px">
+            <button type="button" class="action" id="clear-mem-cancel">Cancel</button>
+            <button type="button" class="action danger" id="clear-mem-confirm">Clear memory</button>
+          </div>
+        `,
+      );
+      this.modalEl.querySelector('#clear-mem-cancel')?.addEventListener('click', () => this.modalEl.close());
+      this.modalEl.querySelector('#clear-mem-confirm')?.addEventListener('click', () => {
+        this.modalEl.close();
+        this.adapter.onMutate?.({ type: 'clear_memory' });
+        this.notify('Product Memory cleared', 'Manual edits and checks preserved.');
+      });
+    });
+
     // Map-style theme dropdown popover + first-launch tooltip
     this.themeTriggerBtn?.addEventListener('click', () => {
       this.dismissThemeCoach();

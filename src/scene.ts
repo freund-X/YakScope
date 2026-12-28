@@ -310,8 +310,8 @@ export class ArchitecturalTransitScene {
         this.flyTo(null);
       }
     }
-    if (reason === 'timeline' || reason === 'decay' || reason === 'data') {
-      // Ensure any newly synced/branched features & conversations get an initial elevation
+    if (reason === 'timeline' || reason === 'decay' || reason === 'data' || reason === 'mode') {
+      // Ensure any newly synced/branched/projected features & conversations get an initial elevation
       for (const f of this.store.graph.features) {
         if (!this.elevationOffsets.has(f.id)) {
           this.elevationOffsets.set(f.id, this.store.getElevationOffset(f));

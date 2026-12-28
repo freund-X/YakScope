@@ -82,6 +82,32 @@ test('hooks/record.mjs emits strictly {} and logs telemetry events', () => {
     assert.equal(lines[1].event, 'file_touch');
     assert.equal(lines[1].file, 'src/billing.ts');
     assert.equal(lines[2].event, 'git_activity');
+
+    const testRes = runHook(
+      {
+        conversationId: 'conv-hook-1',
+        workspacePaths: [wsDir],
+        cwd: wsDir,
+        hookEventName: 'PostToolUse',
+        toolCall: {
+          name: 'run_command',
+          args: { CommandLine: 'npm test' },
+        },
+        toolResult: { exitCode: 0 },
+      },
+      dataDir,
+    );
+    assert.equal(testRes.status, 0);
+    assert.equal(testRes.stdout, '{}\n');
+
+    const updatedLines = readFileSync(path.join(telemetryDir, files[0]), 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((l) => JSON.parse(l));
+    assert.equal(updatedLines.length, 4);
+    assert.equal(updatedLines[3].event, 'test_run');
+    assert.equal(updatedLines[3].command, 'npm test');
+    assert.equal(updatedLines[3].passed, true);
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
     rmSync(wsDir, { recursive: true, force: true });

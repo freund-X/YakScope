@@ -47,7 +47,7 @@ export function resolveStorageLocation(options: {
   const hash = workspaceHash(rootPath);
   const telemetryPath = path.join(options.dataDir, 'telemetry', `${hash}.jsonl`);
 
-  const useRepo = options.isGitRepo && options.preferredMode !== 'local';
+  const useRepo = options.isGitRepo && options.preferredMode === 'repo';
   if (useRepo) {
     const dir = path.join(rootPath, '.yakscope');
     return {
@@ -71,7 +71,7 @@ export function resolveStorageLocation(options: {
     configPath: path.join(dir, 'config.json'),
     graphPath: path.join(dir, 'graph.json'),
     telemetryPath,
-    displayPath: `local store (${hash}) · ${options.isGitRepo ? 'local mode' : 'non-git folder'}`,
+    displayPath: `local store (${hash}) · ${options.isGitRepo ? 'outside repo' : 'non-git folder'}`,
   };
 }
 
@@ -121,6 +121,39 @@ interface ConversationsCacheFile {
 interface WorkspaceProjectsFile {
   updatedAt?: string;
   map?: Record<string, string>;
+}
+
+interface WorkspaceSettingsFile {
+  updatedAt?: string;
+  map?: Record<string, { storageMode?: 'local' | 'repo' }>;
+}
+
+export function readWorkspaceStorageMode(
+  dataDir: string,
+  workspacePath: string,
+): 'local' | 'repo' | undefined {
+  const key = normalizeWorkspaceKey(workspacePath);
+  const file = readJsonIfExists<WorkspaceSettingsFile>(
+    path.join(dataDir, 'workspace-settings.json'),
+  );
+  const mode = file?.map?.[key]?.storageMode;
+  return mode === 'local' || mode === 'repo' ? mode : undefined;
+}
+
+export function saveWorkspaceStorageMode(
+  dataDir: string,
+  workspacePath: string,
+  mode: 'local' | 'repo',
+): void {
+  const key = normalizeWorkspaceKey(workspacePath);
+  const filePath = path.join(dataDir, 'workspace-settings.json');
+  const existing = readJsonIfExists<WorkspaceSettingsFile>(filePath);
+  const map = { ...(existing?.map ?? {}) };
+  map[key] = { ...map[key], storageMode: mode };
+  atomicWriteJson(filePath, {
+    updatedAt: new Date().toISOString(),
+    map,
+  });
 }
 
 export function readCachedConversations(dataDir: string): LiveConversationRecord[] {

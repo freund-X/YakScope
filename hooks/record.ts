@@ -28,7 +28,16 @@ interface HookInput {
     name?: string;
     args?: Record<string, unknown>;
   };
+  toolResult?: {
+    exitCode?: number;
+    exit_code?: number;
+    isError?: boolean;
+  };
+  exitCode?: number;
 }
+
+const TEST_CMD_RE =
+  /\b(?:npm\s+(?:test|run\s+(?:test|build|check|typecheck|lint))|pnpm\s+(?:test|run\s+(?:test|build))|yarn\s+(?:test|build)|node\s+--test|vitest|jest|pytest|go\s+test|cargo\s+test|tsc\b)/i;
 
 interface ConversationsCacheFile {
   updatedAt?: string;
@@ -221,6 +230,27 @@ async function main(): Promise<void> {
         writeEvent({
           event: 'git_activity',
           command: cmd.slice(0, 140),
+        });
+      }
+      if (TEST_CMD_RE.test(cmd)) {
+        const rawExit =
+          typeof input.toolResult?.exitCode === 'number'
+            ? input.toolResult.exitCode
+            : typeof input.toolResult?.exit_code === 'number'
+              ? input.toolResult.exit_code
+              : typeof input.exitCode === 'number'
+                ? input.exitCode
+                : undefined;
+        const passed =
+          typeof rawExit === 'number'
+            ? rawExit === 0
+            : typeof input.toolResult?.isError === 'boolean'
+              ? !input.toolResult.isError
+              : undefined;
+        writeEvent({
+          event: 'test_run',
+          command: cmd.slice(0, 140),
+          ...(passed !== undefined ? { passed } : {}),
         });
       }
     }

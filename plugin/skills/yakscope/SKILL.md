@@ -24,7 +24,18 @@ When the user asks to open or view **YakScope**:
 
 The map opens in the side pane (`aux_pane`) with full conversation/file controls and is also reachable full-page from the left sidebar (`global` view). Users can:
 
-- Click any station to inspect branch state, decisions, and shared files.
+- Click any station to inspect branch state, decisions, verification checks, Open Loops, subagent rollups, and shared files.
+- Switch between **Product** (capabilities) and **Layers** (engineering stack layers) views.
 - Click **Attach context to chat** to inject that node as a context pill into their next prompt.
+- Click **Continue / Branch** to edit a continuation brief with files, decisions, Open Loops, and check status before spawning a new thread.
 - Click `↗` on any file chip to open that file directly in a side-pane editor tab.
-- Kill/prune, revive, promote, or branch conversations with eager persistence to `.yakscope/graph.json` (or local plugin data for non-git folders).
+- Storage is **local-first** outside the repo by default (`${PLUGIN_DATA}`), with a Settings toggle to opt into repo-tracked `.yakscope/graph.json`.
+
+## Intelligent Product Memory (Optional, Zero API Keys)
+
+When the user asks to analyze product memory, group conversations by product capability, or extract/resolve Open Loops (or when Product Memory is enabled in YakScope Settings and conversations are pending):
+
+1. Call `yakscope_get_pending_analysis` with the active `workspacePath` (optionally `maxConversations`).
+2. If `allowed` is `false`, report the reason (`memory_disabled`, `memory_paused`, or `daily_limit_reached`) and stop without bypassing consent or limits.
+3. Review the returned bounded conversation excerpts, `existingFeatures`, and active `openLoops` (for larger batches, prefer a lightweight `flash` pass).
+4. Call `yakscope_save_memory_analysis` with concise titles (never overriding `manualTitle`), product feature assignments (never overriding `manualFeature`), `workCategory` (`feature | supporting | side | admin`), `intent`, `reportedImpact`, newly spotted `newOpenLoops`, and any `resolvedOpenLoops` (using `status: "partial"` + `remainingItems` when only some recommendations were completed).

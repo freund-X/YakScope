@@ -61,6 +61,33 @@
           </div>
 
           <div class="toolrow">
+            <div id="lens-toggle" class="lens-switch" role="group" aria-label="Map grouping lens">
+              <button type="button" class="lens-btn is-active" data-lens-mode="product" aria-pressed="true" title="Group by product features">Product</button>
+              <button type="button" class="lens-btn" data-lens-mode="layers" aria-pressed="false" title="Group by engineering stack layers">Layers</button>
+            </div>
+            <button
+              id="loops-btn"
+              type="button"
+              class="icon loops-btn"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              title="Open Loops &amp; unfinished recommendations"
+              aria-label="Open Loops"
+            >
+              <i data-icon="loop"></i>
+              <span id="loops-badge" class="loops-badge" hidden></span>
+            </button>
+            <button
+              id="diag-btn"
+              type="button"
+              class="icon"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              title="Coverage &amp; tracking diagnostics"
+              aria-label="Diagnostics"
+            >
+              <i data-icon="diag"></i>
+            </button>
             <button
               id="theme-trigger"
               type="button"
@@ -277,7 +304,45 @@
           <input id="fade" type="range" min="2" max="28" value="14" />
           <p id="decayCount"></p>
           <button type="button" class="small reset-snoozes-btn" id="resetSnoozes" hidden>Restore snoozed tips</button>
+          <div id="live-settings-section" hidden>
+            <hr class="pop-divider" />
+            <h3>Storage &amp; privacy</h3>
+            <div class="storage-switch" role="group" aria-label="Graph storage location">
+              <button type="button" class="storage-btn" data-storage-mode="local" aria-pressed="true">Local (outside repo)</button>
+              <button type="button" class="storage-btn" data-storage-mode="repo" aria-pressed="false">Repo (.yakscope/)</button>
+            </div>
+            <p class="setting-hint" id="storage-path-hint"></p>
+            <div class="pop-toggles" style="margin-top:8px">
+              <button id="archived-toggle" type="button" class="toggle" role="switch" aria-checked="true" aria-label="Include archived sessions">
+                <span class="toggle-label">Include archived</span>
+                <span class="switch" aria-hidden="true"></span>
+              </button>
+            </div>
+            <hr class="pop-divider" />
+            <h3>Product Memory <span class="mem-opt-tag">Optional AI</span></h3>
+            <div class="pop-toggles">
+              <button id="memory-enabled-toggle" type="button" class="toggle" role="switch" aria-checked="false" aria-label="Enable Product Memory">
+                <span class="toggle-label">Enable analysis</span>
+                <span class="switch" aria-hidden="true"></span>
+              </button>
+              <button id="memory-historical-toggle" type="button" class="toggle" role="switch" aria-checked="false" aria-label="Allow historical backfill">
+                <span class="toggle-label">Allow historical backfill</span>
+                <span class="switch" aria-hidden="true"></span>
+              </button>
+            </div>
+            <label for="memory-limit" style="margin-top:10px">Daily limit <output id="memory-usage-out">0 / 20</output></label>
+            <input id="memory-limit" type="number" class="field field-compact" min="1" max="200" value="20" />
+            <p class="setting-hint" id="memory-status-hint"></p>
+            <div class="memory-actions">
+              <button type="button" class="small" id="memory-pause-btn">Pause</button>
+              <button type="button" class="small memory-run-btn" id="memory-run-btn">Run pass</button>
+              <button type="button" class="small memory-clear-btn" id="memory-clear-btn">Clear memory</button>
+            </div>
+          </div>
         </section>
+
+        <section class="pop loops-pop" id="loops-pop" hidden aria-label="Open Loops"></section>
+        <section class="pop diag-pop" id="diag-pop" hidden aria-label="Tracking diagnostics"></section>
 
         <section class="pop" id="browse" hidden aria-label="Browse features"></section>
         <dialog id="modal"></dialog>

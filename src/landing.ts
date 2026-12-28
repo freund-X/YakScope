@@ -1019,6 +1019,21 @@ export class YakScopeLanding {
           .to(beats[3], { opacity: 1, y: 0, duration: 0.12 }, 0.84);
       });
 
+      // Section 03.5: 5 Questions editorial rail reveal
+      gsap.from('.yk-mem-reveal', {
+        y: 18,
+        opacity: 0,
+        duration: 0.6,
+        stagger: 0.07,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#section-memory',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
       // Section 04: Early-access download & Ko-fi card entrance
       gsap.from('.yk-dl-reveal', {
         y: 20,

@@ -58,17 +58,33 @@ if (canvas && baseEl) {
     canAttachContext: () => bridge.canAttachContext(),
     canOpenFile: () => bridge.canOpenFile(),
     onAttachContext: (entity, payload) => bridge.attachContext(entity, payload),
+    onAttachBrief: (title, brief, group) => bridge.attachBrief(title, brief, group),
     onGuardrailAction: (insight) => bridge.attachGuardrailPrompt(insight),
     onOpenFile: (filePath) => bridge.openFile(filePath),
     onMutate: (mutation) => bridge.mutate(mutation),
-    onBranch: (parentId, title, role) => bridge.branch(parentId, title, role),
+    onBranch: (parentId, title, role, promptText) => bridge.branch(parentId, title, role, promptText),
     onSync: () => bridge.sync(),
     onToggleSample: (useSample) => bridge.sync({ useSample }),
   });
 
   void bridge.connect();
 
+  // Lightweight live refresh while pane is visible and idle
+  const pollTimer = window.setInterval(() => {
+    const modalOpen = Boolean(document.querySelector('dialog[open]'));
+    if (
+      bridge.isConnected() &&
+      document.visibilityState === 'visible' &&
+      store.meta.mode === 'live' &&
+      !store.playing &&
+      !modalOpen
+    ) {
+      void bridge.sync({ keepDay: true });
+    }
+  }, 20_000);
+
   window.addEventListener('beforeunload', () => {
+    window.clearInterval(pollTimer);
     ui.dispose();
     scene.dispose();
   });

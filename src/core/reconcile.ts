@@ -1,11 +1,16 @@
-import type {
-  ConversationEntity,
-  FeatureEntity,
-  NodeRole,
-  ProjectMindConfig,
-  ProjectMindGraph,
-  StoredStatus,
-  TransitEdge,
+import {
+  DEFAULT_MEMORY_CONFIG,
+  type ConversationEntity,
+  type FeatureEntity,
+  type ImplementationStage,
+  type NodeRole,
+  type OpenLoopItem,
+  type ProjectMindConfig,
+  type ProjectMindGraph,
+  type StoredStatus,
+  type SubagentContribution,
+  type TransitEdge,
+  type VerificationCheck,
 } from '../types.js';
 import {
   analyzeSpatialContext,
@@ -32,6 +37,17 @@ export interface LiveConversationRecord {
   runState?: string;
   keyDecisions?: string[];
   isSubagent?: boolean;
+  subagents?: SubagentContribution[];
+  extractedOpenLoops?: Array<{
+    title: string;
+    detail?: string;
+    source: 'artifact' | 'transcript';
+  }>;
+  hasCodeBlocksInReply?: boolean;
+  hasPlanArtifact?: boolean;
+  reportedImplemented?: boolean;
+  testRuns?: Array<{ ts: string; command: string; passed?: boolean }>;
+  assistantExcerpts?: string[];
 }
 
 export interface GitCommitRecord {
@@ -61,12 +77,13 @@ export interface GitSnapshotInput {
 
 export interface HookTelemetryEvent {
   ts: string;
-  event: 'session_start' | 'file_touch' | 'git_activity' | 'stop';
+  event: 'session_start' | 'file_touch' | 'git_activity' | 'test_run' | 'stop';
   conversationId: string;
   workspacePath?: string;
   gitBranch?: string;
   file?: string;
   command?: string;
+  passed?: boolean;
   note?: string;
 }
 
@@ -79,6 +96,7 @@ export interface ReconcileInput {
   workspacePath: string;
   activeConversationId?: string;
   knownTopLevelIds?: string[];
+  includeArchived?: boolean;
   nowIso?: string;
   projectNameFallback?: string;
 }
@@ -489,6 +507,141 @@ interface WeightedBucket {
   isDir: boolean;
 }
 
+function mergeSubagents(
+  existing: SubagentContribution[] | undefined,
+  incoming: SubagentContribution[] | undefined,
+): SubagentContribution[] {
+  const byId = new Map<string, SubagentContribution>();
+  for (const list of [existing, incoming]) {
+    if (!list) continue;
+    for (const item of list) {
+      if (!item?.id) continue;
+      const prev = byId.get(item.id);
+      if (!prev) {
+        byId.set(item.id, {
+          ...item,
+          filesTouched: [...new Set(item.filesTouched.map(normalizeRepoPath).filter((f) => f && !isIgnoredGraphFile(f)))],
+        });
+      } else {
+        byId.set(item.id, {
+          ...prev,
+          ...item,
+          title: item.title || prev.title,
+          role: item.role || prev.role,
+          parentId: item.parentId || prev.parentId,
+          summary: item.summary || prev.summary,
+          depth: Math.min(prev.depth, item.depth),
+          filesTouched: [
+            ...new Set([
+              ...prev.filesTouched,
+              ...item.filesTouched.map(normalizeRepoPath).filter((f) => f && !isIgnoredGraphFile(f)),
+            ]),
+          ],
+          createdAt: prev.createdAt || item.createdAt,
+          lastTouchedAt: item.lastTouchedAt || prev.lastTouchedAt,
+        });
+      }
+    }
+  }
+  return [...byId.values()].sort((a, b) => a.depth - b.depth || a.title.localeCompare(b.title));
+}
+
+function stableHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function mergeVerificationChecks(options: {
+  existing?: VerificationCheck[];
+  hookRuns: HookTelemetryEvent[];
+  transcriptRuns?: Array<{ ts: string; command: string; passed?: boolean }>;
+  latestEditMs: number | null;
+}): { checks: VerificationCheck[]; anyBecameStale: boolean } {
+  const checks: VerificationCheck[] = (options.existing ?? []).map((c) => ({ ...c }));
+  const seenKey = new Set<string>(
+    checks.map((c) => `${c.kind}:${c.command ?? ''}:${c.recordedAt.slice(0, 16)}`),
+  );
+
+  const pushAutoCheck = (
+    ts: string,
+    command: string,
+    passed: boolean | undefined,
+    source: 'hook' | 'transcript',
+  ): void => {
+    const cleanCmd = command.trim().slice(0, 140);
+    const minuteBucket = ts.slice(0, 16);
+    const key = `tests:${cleanCmd}:${minuteBucket}`;
+    if (seenKey.has(key)) return;
+    seenKey.add(key);
+    checks.push({
+      id: `chk-${stableHash(`${source}:${key}`)}`,
+      kind: 'tests',
+      status: passed === false ? 'failed' : 'passed',
+      recordedAt: ts,
+      command: cleanCmd,
+      source,
+    });
+  };
+
+  for (const h of options.hookRuns) {
+    if (h.command) pushAutoCheck(h.ts, h.command, h.passed, 'hook');
+  }
+  for (const tr of options.transcriptRuns ?? []) {
+    if (tr.command) pushAutoCheck(tr.ts, tr.command, tr.passed, 'transcript');
+  }
+
+  let anyBecameStale = false;
+  if (options.latestEditMs !== null) {
+    for (const chk of checks) {
+      if (chk.status !== 'passed') continue;
+      const chkMs = parseIsoMs(chk.recordedAt);
+      if (chkMs !== null && options.latestEditMs > chkMs + 2000) {
+        chk.status = 'stale';
+        chk.invalidatedAt = new Date(options.latestEditMs).toISOString();
+        chk.invalidatedReason = 'New file edits or commits recorded after check';
+        anyBecameStale = true;
+      }
+    }
+  }
+
+  checks.sort((a, b) => (parseIsoMs(b.recordedAt) ?? 0) - (parseIsoMs(a.recordedAt) ?? 0));
+  return { checks: checks.slice(0, 30), anyBecameStale };
+}
+
+function computeImplementationStage(options: {
+  prevStage?: ImplementationStage;
+  checks: VerificationCheck[];
+  anyBecameStale: boolean;
+  filesTouchedCount: number;
+  reportedImplemented?: boolean;
+  hasCodeBlocksInReply?: boolean;
+  hasPlanArtifact?: boolean;
+  keyDecisionsCount: number;
+}): ImplementationStage {
+  const hasPassed = options.checks.some((c) => c.status === 'passed');
+  const hasFailed = options.checks.some((c) => c.status === 'failed');
+  if (hasPassed && !hasFailed) return 'verified';
+  if (
+    options.prevStage === 'verified' &&
+    !hasFailed &&
+    !options.anyBecameStale &&
+    !options.checks.some((c) => c.status === 'stale')
+  ) {
+    return 'verified';
+  }
+  if (options.filesTouchedCount > 0) return 'edited';
+  if (options.reportedImplemented || options.prevStage === 'reported') return 'reported';
+  if (options.hasCodeBlocksInReply || options.prevStage === 'code-suggested') return 'code-suggested';
+  if (options.hasPlanArtifact || options.keyDecisionsCount > 0 || options.prevStage === 'proposed') {
+    return 'proposed';
+  }
+  return options.prevStage ?? 'discussed';
+}
+
 function mergeKeyDecisions(
   existing: string[] | undefined,
   incoming: string[] | undefined,
@@ -821,6 +974,77 @@ export function reconcileGraph(input: ReconcileInput): {
     });
   }
   const effectiveLiveConversations = [...liveById.values()];
+  const includeArchived =
+    input.includeArchived ?? input.existingConfig?.memory?.includeArchived ?? true;
+
+  // Fold subagents with known top-level ancestors into their root ancestor conversation
+  const foldedSubagentIds = new Set<string>();
+  const foldedFilesByAncestor = new Map<string, string[]>();
+  const foldedSubagentsByAncestor = new Map<string, SubagentContribution[]>();
+
+  const resolveRootAncestor = (live: LiveConversationRecord): { rootId: string; depth: number } | null => {
+    const startParent = live.parentConversationId || live.rootConversationId;
+    if (!startParent || startParent === live.id) return null;
+    let curId = startParent;
+    let depth = 1;
+    const visited = new Set<string>([live.id]);
+    while (curId && !visited.has(curId) && depth <= 8) {
+      visited.add(curId);
+      const parentLive = liveById.get(curId);
+      const parentPrev = existingConvs.get(curId);
+      if (!parentLive && !parentPrev) return null;
+      const parentIsSub = parentLive
+        ? resolveIsSubagent(curId, parentLive.isSubagent, parentPrev?.isSubagent) === true
+        : parentPrev?.isSubagent === true;
+      const nextParent = parentLive?.parentConversationId || parentLive?.rootConversationId;
+      if (!parentIsSub || !nextParent || nextParent === curId) {
+        return { rootId: curId, depth };
+      }
+      curId = nextParent;
+      depth++;
+    }
+    return null;
+  };
+
+  for (const live of effectiveLiveConversations) {
+    const prev = existingConvs.get(live.id);
+    const isSub = resolveIsSubagent(live.id, live.isSubagent, prev?.isSubagent) === true;
+    if (!isSub) continue;
+    const ancestor = resolveRootAncestor(live);
+    if (!ancestor) continue;
+
+    foldedSubagentIds.add(live.id);
+    const subHookFiles = (hooksByConv.get(live.id) ?? [])
+      .filter((h) => h.event === 'file_touch' && h.file)
+      .map((h) => normalizeRepoPath(h.file!))
+      .filter((f) => !isIgnoredGraphFile(f));
+    const subPrevFiles = (prev?.filesTouched ?? [])
+      .map(normalizeRepoPath)
+      .filter((f) => !isIgnoredGraphFile(f));
+    const allSubFiles = [...new Set([...subPrevFiles, ...subHookFiles])];
+
+    const filesBucket = foldedFilesByAncestor.get(ancestor.rootId) ?? [];
+    filesBucket.push(...allSubFiles);
+    foldedFilesByAncestor.set(ancestor.rootId, filesBucket);
+
+    const subBucket = foldedSubagentsByAncestor.get(ancestor.rootId) ?? [];
+    subBucket.push({
+      id: live.id,
+      title: distillTitle({
+        rawTitle: live.title ?? prev?.title,
+        summary: live.summary ?? prev?.summary,
+        filesTouched: allSubFiles,
+        hasOfficialTitle: live.hasOfficialTitle,
+      }),
+      parentId: live.parentConversationId || live.rootConversationId || ancestor.rootId,
+      filesTouched: allSubFiles,
+      createdAt: live.createTime ?? prev?.createdAt,
+      lastTouchedAt: live.updateTime ?? prev?.lastTouchedAt,
+      summary: cleanTitleText(live.summary ?? prev?.summary, 140),
+      depth: ancestor.depth,
+    });
+    foldedSubagentsByAncestor.set(ancestor.rootId, subBucket);
+  }
 
   // Determine origin day across all conversations, existing timestamps, and commits
   const allMs: number[] = [];
@@ -865,10 +1089,18 @@ export function reconcileGraph(input: ReconcileInput): {
 
   const mergedConvs: ConversationEntity[] = [];
   const seenIds = new Set<string>();
+  const openLoopsByConv = new Map<
+    string,
+    Array<{ title: string; detail?: string; source: 'artifact' | 'transcript' }>
+  >();
 
   for (const live of effectiveLiveConversations) {
-    seenIds.add(live.id);
+    if (foldedSubagentIds.has(live.id)) continue;
     const prev = existingConvs.get(live.id);
+    if (!includeArchived && live.archived === true && !prev?.pinned && live.id !== input.activeConversationId) {
+      continue;
+    }
+    seenIds.add(live.id);
     const hooks = hooksByConv.get(live.id) ?? [];
 
     const hookFiles = hooks
@@ -900,11 +1132,20 @@ export function reconcileGraph(input: ReconcileInput): {
             .filter((f) => !isIgnoredGraphFile(f))
         : [];
 
+    const foldedSubFiles = foldedFilesByAncestor.get(live.id) ?? [];
+    const subagents = mergeSubagents(
+      prev?.subagents,
+      [...(live.subagents ?? []), ...(foldedSubagentsByAncestor.get(live.id) ?? [])],
+    );
+    const subagentFiles = subagents.flatMap((s) => s.filesTouched);
+
     const filesTouched = [
       ...new Set([
         ...(prev?.filesTouched.map(normalizeRepoPath).filter((f) => !isIgnoredGraphFile(f)) ?? []),
         ...hookFiles,
         ...commitFiles,
+        ...foldedSubFiles,
+        ...subagentFiles,
       ]),
     ].filter(Boolean);
 
@@ -947,18 +1188,21 @@ export function reconcileGraph(input: ReconcileInput): {
       prev.title.length <= 44
         ? prev.title
         : undefined;
-    const title = distillTitle({
-      rawTitle:
-        officialLiveTitle ??
-        sanitizePromptCandidate(live.title) ??
-        prevTitleValid ??
-        prev?.title,
-      summary: live.summary ?? prev?.summary,
-      filesTouched,
-      gitBranch,
-      isCurrent,
-      hasOfficialTitle: Boolean(officialLiveTitle),
-    });
+    const title =
+      prev?.manualTitle && prev.title.trim()
+        ? prev.title
+        : distillTitle({
+            rawTitle:
+              officialLiveTitle ??
+              sanitizePromptCandidate(live.title) ??
+              prevTitleValid ??
+              prev?.title,
+            summary: live.summary ?? prev?.summary,
+            filesTouched,
+            gitBranch,
+            isCurrent,
+            hasOfficialTitle: Boolean(officialLiveTitle),
+          });
     const summary =
       cleanTitleText(live.summary, 180) ||
       prev?.summary ||
@@ -994,6 +1238,46 @@ export function reconcileGraph(input: ReconcileInput): {
       : inferRole(title, gitBranch, filesTouched);
 
     const isSubagent = resolveIsSubagent(live.id, live.isSubagent, prev?.isSubagent);
+    const mergedKeyDecisions = mergeKeyDecisions(prev?.keyDecisions, live.keyDecisions);
+    const layers = analyzeSpatialContext(filesTouched, { projectName }).layers.map((l) => l.layer);
+
+    const hookTestRuns = hooks.filter((h) => h.event === 'test_run');
+    const editTimestamps: number[] = [];
+    for (const h of hooks) {
+      if (h.event === 'file_touch' && h.file && !isIgnoredGraphFile(h.file)) {
+        const ms = parseIsoMs(h.ts);
+        if (ms !== null) editTimestamps.push(ms);
+      }
+    }
+    for (const commit of matchedCommits) {
+      const ms = parseIsoMs(commit.dateIso);
+      if (ms !== null) editTimestamps.push(ms);
+    }
+    if (prev && filesTouched.length > prev.filesTouched.length) {
+      editTimestamps.push(updateMs);
+    }
+    const latestEditMs = editTimestamps.length > 0 ? Math.max(...editTimestamps) : null;
+
+    const { checks, anyBecameStale } = mergeVerificationChecks({
+      existing: prev?.checks,
+      hookRuns: hookTestRuns,
+      transcriptRuns: live.testRuns,
+      latestEditMs,
+    });
+    const implementationStage = computeImplementationStage({
+      prevStage: prev?.implementationStage,
+      checks,
+      anyBecameStale,
+      filesTouchedCount: filesTouched.length,
+      reportedImplemented: live.reportedImplemented,
+      hasCodeBlocksInReply: live.hasCodeBlocksInReply,
+      hasPlanArtifact: live.hasPlanArtifact,
+      keyDecisionsCount: mergedKeyDecisions.length,
+    });
+
+    if (live.extractedOpenLoops && live.extractedOpenLoops.length > 0) {
+      openLoopsByConv.set(live.id, live.extractedOpenLoops);
+    }
 
     mergedConvs.push({
       id: live.id,
@@ -1022,7 +1306,7 @@ export function reconcileGraph(input: ReconcileInput): {
       filesTouched,
       summary,
       earlySummary: prev?.earlySummary,
-      keyDecisions: mergeKeyDecisions(prev?.keyDecisions, live.keyDecisions),
+      keyDecisions: mergedKeyDecisions,
       tombstone,
       isCurrent,
       position: prev?.position ?? [0, 0, 76],
@@ -1033,21 +1317,35 @@ export function reconcileGraph(input: ReconcileInput): {
       conversationGroupId: live.conversationGroupId ?? prev?.conversationGroupId,
       manualPosition: prev?.manualPosition,
       manualFeature: prev?.manualFeature,
+      ...(prev?.manualTitle ? { manualTitle: true } : {}),
       ...(isSubagent !== undefined ? { isSubagent } : {}),
+      ...(prev?.secondaryFeatureIds?.length
+        ? { secondaryFeatureIds: prev.secondaryFeatureIds }
+        : {}),
+      ...(layers.length > 0 ? { layers } : {}),
+      ...(prev?.workCategory ? { workCategory: prev.workCategory } : {}),
+      ...(prev?.intent ? { intent: prev.intent } : {}),
+      ...(prev?.reportedImpact ? { reportedImpact: prev.reportedImpact } : {}),
+      implementationStage,
+      ...(checks.length > 0 ? { checks } : {}),
+      ...(subagents.length > 0 ? { subagents } : {}),
+      ...(prev?.memoryAnalyzedAt ? { memoryAnalyzedAt: prev.memoryAnalyzedAt } : {}),
+      ...(prev?.memorySourceHash ? { memorySourceHash: prev.memorySourceHash } : {}),
     });
   }
 
   // Keep manually created or previously stored conversations not returned by live API
   for (const prev of existingConvs.values()) {
-    if (seenIds.has(prev.id)) continue;
+    if (seenIds.has(prev.id) || foldedSubagentIds.has(prev.id)) continue;
     const isCurrent =
       input.activeConversationId !== undefined
         ? prev.id === input.activeConversationId
         : prev.isCurrent;
     const needsRedistill =
-      !prev.title ||
-      isRejectedTitleText(prev.title.trim()) ||
-      prev.title.length > 44;
+      !prev.manualTitle &&
+      (!prev.title ||
+        isRejectedTitleText(prev.title.trim()) ||
+        prev.title.length > 44);
     const title = needsRedistill
       ? distillTitle({
           rawTitle: prev.title,
@@ -1058,12 +1356,17 @@ export function reconcileGraph(input: ReconcileInput): {
         })
       : prev.title;
     const isSubagent = resolveIsSubagent(prev.id, undefined, prev.isSubagent);
+    const layers =
+      prev.layers && prev.layers.length > 0
+        ? prev.layers
+        : analyzeSpatialContext(prev.filesTouched, { projectName }).layers.map((l) => l.layer);
     mergedConvs.push({
       ...prev,
       title,
       isCurrent,
       lastTouchedDay: Math.min(maxDay, Math.max(1, prev.lastTouchedDay)),
       createdDay: Math.min(maxDay, Math.max(1, prev.createdDay)),
+      ...(layers.length > 0 ? { layers } : {}),
       ...(isSubagent !== undefined ? { isSubagent } : {}),
     });
   }
@@ -1281,31 +1584,71 @@ export function reconcileGraph(input: ReconcileInput): {
 
   const edges = inferSharedCodeEdges(mergedConvs, existingEdges);
 
+  // Merge existing Open Loops with deterministic candidates from transcripts/artifacts
+  const mergedOpenLoops: OpenLoopItem[] = (input.existingGraph?.openLoops ?? []).map((l) => ({
+    ...l,
+    implementedByConversationIds: [...(l.implementedByConversationIds ?? [])],
+  }));
+  const seenLoops = new Set(
+    mergedOpenLoops.map(
+      (l) => `${l.sourceConversationId}:${l.title.replace(/[:.\s]+$/, '').toLowerCase()}`,
+    ),
+  );
+  const convById = new Map(mergedConvs.map((c) => [c.id, c]));
+  for (const [convId, candidates] of openLoopsByConv.entries()) {
+    const conv = convById.get(convId);
+    if (!conv) continue;
+    for (const cand of candidates) {
+      const normKey = `${convId}:${cand.title.replace(/[:.\s]+$/, '').toLowerCase()}`;
+      if (seenLoops.has(normKey)) continue;
+      seenLoops.add(normKey);
+      mergedOpenLoops.push({
+        id: `loop-${stableHash(normKey)}`,
+        title: cand.title,
+        ...(cand.detail ? { detail: cand.detail } : {}),
+        status: 'open',
+        sourceConversationId: convId,
+        featureId: conv.featureId,
+        implementedByConversationIds: [],
+        createdAt: conv.lastTouchedAt ?? nowIso,
+        updatedAt: nowIso,
+        source: cand.source,
+      });
+    }
+  }
+
   const config: ProjectMindConfig = {
-    version: '0.5.0',
+    version: '0.6.0',
     tool: 'YakScope',
     projectName,
     projectTagline: input.gitInfo.available
       ? `Live workspace · ${input.gitInfo.currentBranch || 'git'}`
       : 'Live workspace · Local folder',
-    storageMode: input.existingConfig?.storageMode ?? 'repo',
+    storageMode: input.existingConfig?.storageMode ?? 'local',
     defaultViewMode: input.existingConfig?.defaultViewMode ?? 'hybrid',
+    defaultLens: input.existingConfig?.defaultLens ?? 'product',
     decay: input.existingConfig?.decay ?? {
       dormantAfterDays: 6,
       ghostAfterDays: 14,
       requireUnmergedBranch: true,
+    },
+    memory: {
+      ...DEFAULT_MEMORY_CONFIG,
+      ...(input.existingConfig?.memory ?? {}),
     },
     workspacePath: input.workspacePath,
     projectOriginIso,
   };
 
   const rawGraph: ProjectMindGraph = {
-    schemaVersion: '0.5.0',
+    schemaVersion: '0.6.0',
     projectName,
     maxDay,
     features: finalFeatures,
     conversations: mergedConvs,
     edges,
+    ...(mergedOpenLoops.length > 0 ? { openLoops: mergedOpenLoops } : {}),
+    ...(input.existingGraph?.memoryUsage ? { memoryUsage: input.existingGraph.memoryUsage } : {}),
     generatedAt: nowIso,
     source: 'live',
     workspacePath: input.workspacePath,

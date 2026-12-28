@@ -17,7 +17,7 @@ async function loadCoreModule(relPath) {
 
 const { computeAutoLayout } = await loadCoreModule('src/core/layout.ts');
 const { distillTitle, reconcileGraph, stripRepoPrefix, extractModuleBuckets } = await loadCoreModule('src/core/reconcile.ts');
-const { detectMonorepoRootPrefix, analyzeSpatialContext, isSubstantiveCodeFile } = await loadCoreModule('src/core/context.ts');
+const { detectMonorepoRootPrefix, analyzeSpatialContext, classifyFileLayer, isSubstantiveCodeFile } = await loadCoreModule('src/core/context.ts');
 const { ProjectMindStore } = await loadCoreModule('src/state.ts');
 const { evaluateGuardrails, computeScopeBalance } = await loadCoreModule('src/core/guardrails.ts');
 const { mapRawConversation, mergeConversationRecord } = await loadCoreModule('server/shared.ts');
@@ -1621,4 +1621,212 @@ test('mapRawConversation sets hasOfficialTitle and mergeConversationRecord prese
   assert.equal(mergedWithLaterUntitled.hasOfficialTitle, true);
   assert.equal(mergedWithLaterUntitled.updateTime, '2026-12-22T09:00:00Z');
   assert.deepEqual(mergedWithLaterUntitled.tags, ['a', 'b', 'c']);
+});
+
+test('v0.6.0: classifyFileLayer distinguishes database layer and store projects product/layers lens', () => {
+  assert.equal(classifyFileLayer('prisma/schema.prisma'), 'database');
+  assert.equal(classifyFileLayer('migrations/001_init.sql'), 'database');
+  assert.equal(classifyFileLayer('src/db/seed.ts'), 'database');
+  assert.equal(classifyFileLayer('server/index.ts'), 'backend');
+
+  const store = new ProjectMindStore({
+    config: {
+      version: '0.6.0',
+      projectName: 'MemApp',
+      projectTagline: 'Test',
+      storageMode: 'local',
+      defaultViewMode: 'hybrid',
+      decay: { dormantAfterDays: 6, ghostAfterDays: 14, requireUnmergedBranch: true },
+    },
+    graph: {
+      schemaVersion: '0.6.0',
+      projectName: 'MemApp',
+      maxDay: 3,
+      features: [
+        { id: 'auth', title: 'Auth', role: 'pillar', status: 'active', summary: 'Auth', tombstone: null, anchor: [200, 200, 90], labelOffset: [0, -60] },
+      ],
+      conversations: [
+        {
+          id: 'c-db',
+          title: 'Add users table',
+          featureId: 'auth',
+          role: 'decision',
+          status: 'active',
+          sourceTool: 'antigravity',
+          createdDay: 1,
+          lastTouchedDay: 2,
+          gitBranch: 'feat/auth-db',
+          merged: false,
+          commitsCount: 1,
+          filesTouched: ['prisma/schema.prisma', 'migrations/001.sql'],
+          summary: 'Users schema migration.',
+          keyDecisions: ['Use UUID primary keys'],
+          tombstone: null,
+          isCurrent: true,
+          position: [200, 200, 90],
+        },
+        {
+          id: 'c-ui',
+          title: 'Login form',
+          featureId: 'auth',
+          role: 'feature',
+          status: 'active',
+          sourceTool: 'antigravity',
+          createdDay: 2,
+          lastTouchedDay: 3,
+          gitBranch: 'feat/auth-ui',
+          merged: false,
+          commitsCount: 2,
+          filesTouched: ['src/components/Login.tsx'],
+          summary: 'Login UI.',
+          keyDecisions: [],
+          tombstone: null,
+          isCurrent: false,
+          position: [320, 220, 80],
+        },
+      ],
+      edges: [],
+      openLoops: [
+        {
+          id: 'loop-1',
+          title: 'Add password reset rate limit',
+          status: 'open',
+          sourceConversationId: 'c-db',
+          featureId: 'auth',
+          implementedByConversationIds: [],
+          createdAt: '2026-12-27T10:00:00Z',
+          updatedAt: '2026-12-27T10:00:00Z',
+          source: 'manual',
+        },
+      ],
+    },
+  });
+
+  assert.equal(store.graph.features[0].id, 'auth');
+  store.setLensMode('layers');
+  assert.ok(store.graph.features.some((f) => f.id === 'layer-database' && f.isLayerPlatform));
+  assert.ok(store.graph.features.some((f) => f.id === 'layer-frontend' && f.isLayerPlatform));
+  assert.equal(store.getConversation('c-db').featureId, 'layer-database');
+
+  // Switch back to product lens cleanly
+  store.setLensMode('product');
+  assert.equal(store.graph.features[0].id, 'auth');
+  assert.equal(store.getConversation('c-db').featureId, 'auth');
+
+  // Continuation brief includes context, decisions, files, and Open Loops
+  const brief = store.buildContinuationBrief(store.getConversation('c-db'));
+  assert.ok(brief.includes('# Continue: Add users table'));
+  assert.ok(brief.includes('Use UUID primary keys'));
+  assert.ok(brief.includes('prisma/schema.prisma'));
+  assert.ok(brief.includes('Add password reset rate limit'));
+});
+
+test('v0.6.0: reconcileGraph rolls up subagents, invalidates stale checks, preserves manualTitle, and merges Open Loops', () => {
+  const res = reconcileGraph({
+    existingConfig: {
+      version: '0.6.0',
+      projectName: 'AccDemo',
+      projectTagline: 'Test',
+      storageMode: 'local',
+      defaultViewMode: 'hybrid',
+      decay: { dormantAfterDays: 6, ghostAfterDays: 14, requireUnmergedBranch: true },
+    },
+    existingGraph: {
+      schemaVersion: '0.6.0',
+      projectName: 'AccDemo',
+      maxDay: 2,
+      features: [],
+      conversations: [
+        {
+          id: 'parent-1',
+          title: 'Custom Human Title',
+          manualTitle: true,
+          featureId: null,
+          role: 'feature',
+          status: 'active',
+          sourceTool: 'antigravity',
+          createdDay: 1,
+          lastTouchedDay: 2,
+          createdAt: '2026-12-27T10:00:00Z',
+          lastTouchedAt: '2026-12-27T11:00:00Z',
+          gitBranch: 'main',
+          merged: false,
+          commitsCount: 0,
+          filesTouched: ['src/app.ts'],
+          summary: 'Parent conversation',
+          keyDecisions: [],
+          tombstone: null,
+          isCurrent: true,
+          position: [200, 200, 76],
+          checks: [
+            {
+              id: 'chk-old',
+              kind: 'tests',
+              status: 'passed',
+              recordedAt: '2026-12-27T11:00:00Z',
+              command: 'npm test',
+              source: 'hook',
+            },
+          ],
+        },
+      ],
+      edges: [],
+    },
+    liveConversations: [
+      {
+        id: 'parent-1',
+        title: 'Overwritten auto title should be ignored',
+        createTime: '2026-12-27T10:00:00Z',
+        updateTime: '2026-12-27T12:00:00Z',
+        extractedOpenLoops: [
+          { title: 'Add edge case test for empty state', source: 'transcript' },
+        ],
+      },
+      {
+        id: 'sub-1',
+        title: 'Helper subagent',
+        parentConversationId: 'parent-1',
+        isSubagent: true,
+        createTime: '2026-12-27T10:30:00Z',
+        updateTime: '2026-12-27T10:45:00Z',
+      },
+    ],
+    gitInfo: { available: false, branches: [], mergedBranches: [], commits: [], dirtyFiles: [] },
+    hookEvents: [
+      {
+        ts: '2026-12-27T10:40:00Z',
+        event: 'file_touch',
+        conversationId: 'sub-1',
+        file: 'src/helper.ts',
+      },
+      {
+        ts: '2026-12-27T12:05:00Z',
+        event: 'file_touch',
+        conversationId: 'parent-1',
+        file: 'src/app.ts',
+      },
+    ],
+    workspacePath: '/tmp/acc-demo',
+    activeConversationId: 'parent-1',
+    nowIso: '2026-12-28T10:00:00Z',
+  });
+
+  // Default storageMode is local-first
+  assert.equal(res.config.storageMode, 'local');
+  assert.equal(res.config.version, '0.6.0');
+  // Subagent folded into parent rather than shown top-level
+  assert.equal(res.graph.conversations.length, 1);
+  const parent = res.graph.conversations[0];
+  assert.equal(parent.title, 'Custom Human Title');
+  assert.equal(parent.manualTitle, true);
+  assert.ok(parent.filesTouched.includes('src/helper.ts'));
+  assert.equal(parent.subagents?.length, 1);
+  assert.equal(parent.subagents[0].id, 'sub-1');
+  // Earlier passing check invalidated by newer file edit
+  const oldCheck = parent.checks?.find((c) => c.id === 'chk-old');
+  assert.equal(oldCheck?.status, 'stale');
+  assert.equal(parent.implementationStage, 'edited');
+  // Deterministic Open Loop merged
+  assert.equal(res.graph.openLoops?.length, 1);
+  assert.equal(res.graph.openLoops[0].title, 'Add edge case test for empty state');
 });

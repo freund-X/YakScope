@@ -66,6 +66,7 @@ export const THEME_LAYER_COLORS: Record<'dark' | 'light', Record<StackLayer, str
   dark: {
     frontend: '#63dff5',
     backend: '#bba2ff',
+    database: '#fb923c',
     '3d': '#f6c56e',
     infra: '#9aa7c0',
     docs: '#acd7ff',
@@ -74,6 +75,7 @@ export const THEME_LAYER_COLORS: Record<'dark' | 'light', Record<StackLayer, str
   light: {
     frontend: '#0077a8',
     backend: '#662BDF',
+    database: '#c2410c',
     '3d': '#b86b00',
     infra: '#64708a',
     docs: '#2f6ea8',

@@ -1,4 +1,8 @@
 import {
+  analyzeSpatialContext,
+  type StackLayer,
+} from './core/context';
+import {
   clearSnoozedKeys,
   computeScopeBalance,
   evaluateGuardrails,
@@ -11,6 +15,7 @@ import {
   type GuardrailLens,
   type ScopeBalance,
 } from './core/guardrails';
+import { computeAutoLayout } from './core/layout';
 import rawConfig from './sample/daytrip.config.json';
 import rawGraph from './sample/daytrip.graph.json';
 import {
@@ -21,21 +26,76 @@ import {
   type MapTheme,
 } from './themes';
 import {
+  OPEN_LOOP_STATUS_LABELS,
+  STAGE_LABELS,
+  VERIFICATION_KIND_LABELS,
   isConversationEntity,
   isFeatureEntity,
   type ConversationEntity,
   type EffectiveStatus,
   type FeatureEntity,
+  type ImplementationStage,
   type LegendRole,
   type MapEntity,
+  type MapLensMode,
   type NodeRole,
+  type OpenLoopItem,
+  type OpenLoopStatus,
   type ProjectMindConfig,
   type ProjectMindGraph,
   type TransitEdge,
   type Vec3Tuple,
+  type VerificationKind,
   type ViewGranularity,
+  type WorkCategory,
   type YakScopeMeta,
 } from './types';
+
+const LAYER_PLATFORM_META: Record<
+  StackLayer | 'discussions',
+  { title: string; role: NodeRole; summary: string }
+> = {
+  frontend: {
+    title: 'Frontend',
+    role: 'feature',
+    summary: 'UI views, components, styles, and client-side interactions.',
+  },
+  backend: {
+    title: 'Backend',
+    role: 'pillar',
+    summary: 'Server endpoints, hooks, workers, and core logic.',
+  },
+  database: {
+    title: 'Database',
+    role: 'decision',
+    summary: 'Schemas, migrations, queries, and persistent data models.',
+  },
+  '3d': {
+    title: '3D / Visuals',
+    role: 'spike',
+    summary: 'Scenes, shaders, canvases, media, and brand assets.',
+  },
+  infra: {
+    title: 'Infra & Config',
+    role: 'decision',
+    summary: 'Build configs, packaging, CI workflows, and scripts.',
+  },
+  docs: {
+    title: 'Docs & Plan',
+    role: 'pillar',
+    summary: 'Specifications, READMEs, architecture notes, and plans.',
+  },
+  tests: {
+    title: 'Tests',
+    role: 'bugfix',
+    summary: 'Unit, integration, and verification suites.',
+  },
+  discussions: {
+    title: 'Discussions',
+    role: 'feature',
+    summary: 'Threads without direct file edits yet.',
+  },
+};
 
 export interface StoreInit {
   config?: ProjectMindConfig;
@@ -69,6 +129,7 @@ export class ProjectMindStore {
 
   public day: number;
   public mode: ViewGranularity;
+  public lensMode: MapLensMode = 'product';
   public theme: MapTheme;
   public hasExplicitTheme: boolean;
   public showGraves = true;
@@ -91,6 +152,7 @@ export class ProjectMindStore {
     bugfix: true,
   };
 
+  private productGraph: ProjectMindGraph;
   private historyBeforeEdits = new Map<string, ConversationEntity>();
   private listeners = new Set<(reason: ChangeReason) => void>();
   private branchSerial = 0;
@@ -98,7 +160,9 @@ export class ProjectMindStore {
 
   constructor(init?: StoreInit) {
     this.config = structuredClone(init?.config ?? rawConfig) as ProjectMindConfig;
-    this.graph = structuredClone(init?.graph ?? rawGraph) as ProjectMindGraph;
+    this.productGraph = structuredClone(init?.graph ?? rawGraph) as ProjectMindGraph;
+    this.lensMode = this.config.defaultLens ?? 'product';
+    this.graph = this.productGraph;
     this.meta = init?.meta
       ? structuredClone(init.meta)
       : {
@@ -107,7 +171,7 @@ export class ProjectMindStore {
           isGitRepo: false,
           warnings: [],
         };
-    this.day = Math.max(1, this.graph.maxDay);
+    this.day = Math.max(1, this.productGraph.maxDay);
     this.mode = init?.meta?.viewMode ?? this.config.defaultViewMode;
     if (init?.theme) {
       this.theme = init.theme;
@@ -122,10 +186,101 @@ export class ProjectMindStore {
     this.showGuardrails = readGuardrailsEnabled();
 
     // Infer file-level interchange edges & attach exact overlapping filenames
-    this.inferSharedCodeEdges();
+    this.inferSharedCodeEdges(this.productGraph);
+    this.rebuildProjection();
 
     // Preserve baseline historical snapshots so live edits on latest day stay sandboxed
     this.captureSnapshots();
+  }
+
+  private buildLayerProjection(source: ProjectMindGraph): ProjectMindGraph {
+    const layerBuckets = new Map<StackLayer | 'discussions', ConversationEntity[]>();
+    const convs: ConversationEntity[] = source.conversations.map((c) => {
+      const clone = structuredClone(c);
+      const layers =
+        clone.layers && clone.layers.length > 0
+          ? clone.layers
+          : analyzeSpatialContext(clone.filesTouched, {
+              projectName: this.config.projectName,
+            }).layers.map((l) => l.layer);
+      clone.layers = layers;
+      const primary: StackLayer | 'discussions' = layers[0] ?? 'discussions';
+      clone.featureId = `layer-${primary}`;
+      // Clear manual coordinates so layer platforms arrange cleanly
+      delete clone.manualPosition;
+      clone.position = [0, 0, 76];
+      delete clone.portraitPosition;
+      const list = layerBuckets.get(primary) ?? [];
+      list.push(clone);
+      layerBuckets.set(primary, list);
+      return clone;
+    });
+
+    const layerOrder: Array<StackLayer | 'discussions'> = [
+      'frontend',
+      'backend',
+      'database',
+      '3d',
+      'tests',
+      'infra',
+      'docs',
+      'discussions',
+    ];
+    const features: FeatureEntity[] = [];
+    for (const key of layerOrder) {
+      const members = layerBuckets.get(key);
+      if (!members || members.length === 0) continue;
+      const meta = LAYER_PLATFORM_META[key];
+      features.push({
+        id: `layer-${key}`,
+        title: meta.title,
+        role: meta.role,
+        status: 'active',
+        summary: meta.summary,
+        tombstone: null,
+        anchor: [0, 0, 76],
+        labelOffset: [0, 0],
+        autoGenerated: true,
+        isLayerPlatform: true,
+      });
+    }
+
+    const projected: ProjectMindGraph = {
+      ...structuredClone(source),
+      features,
+      conversations: convs,
+      edges: structuredClone(source.edges),
+    };
+    return computeAutoLayout(projected);
+  }
+
+  private rebuildProjection(): void {
+    this.graph =
+      this.lensMode === 'layers'
+        ? this.buildLayerProjection(this.productGraph)
+        : this.productGraph;
+  }
+
+  public getProductFeature(id: string | null | undefined): FeatureEntity | undefined {
+    if (!id) return undefined;
+    return this.productGraph.features.find((f) => f.id === id);
+  }
+
+  public getProductFeatures(): FeatureEntity[] {
+    return this.productGraph.features;
+  }
+
+  public setLensMode(lens: MapLensMode): void {
+    if (this.lensMode === lens) return;
+    this.lensMode = lens;
+    this.hoveredId = null;
+    const prevSel = this.selectedId;
+    this.rebuildProjection();
+    this.captureSnapshots();
+    if (prevSel && !this.getEntity(prevSel)) {
+      this.selectedId = null;
+    }
+    this.emit('mode');
   }
 
   private captureSnapshots(): void {
@@ -141,9 +296,9 @@ export class ProjectMindStore {
     meta: YakScopeMeta,
     options?: { keepDay?: boolean; focusId?: string },
   ): void {
-    const wasAtMax = this.day >= this.graph.maxDay;
+    const wasAtMax = this.day >= this.productGraph.maxDay;
     this.config = structuredClone(config);
-    this.graph = structuredClone(graph);
+    this.productGraph = structuredClone(graph);
     this.meta = structuredClone(meta);
     this.dormantDays = this.config.decay.dormantAfterDays;
     this.ghostDays = this.config.decay.ghostAfterDays;
@@ -155,10 +310,11 @@ export class ProjectMindStore {
 
     this.day =
       options?.keepDay && !wasAtMax
-        ? Math.max(1, Math.min(this.graph.maxDay, this.day))
-        : Math.max(1, this.graph.maxDay);
+        ? Math.max(1, Math.min(this.productGraph.maxDay, this.day))
+        : Math.max(1, this.productGraph.maxDay);
 
-    this.inferSharedCodeEdges();
+    this.inferSharedCodeEdges(this.productGraph);
+    this.rebuildProjection();
     this.captureSnapshots();
 
     if (options?.focusId && this.getEntity(options.focusId)) {
@@ -170,8 +326,8 @@ export class ProjectMindStore {
     this.emit('data');
   }
 
-  private inferSharedCodeEdges(): void {
-    const convs = this.graph.conversations;
+  private inferSharedCodeEdges(target: ProjectMindGraph = this.productGraph): void {
+    const convs = target.conversations;
     for (let i = 0; i < convs.length; i++) {
       for (let j = i + 1; j < convs.length; j++) {
         const a = convs[i];
@@ -179,7 +335,7 @@ export class ProjectMindStore {
         const files = a.filesTouched.filter((f) => b.filesTouched.includes(f));
         if (files.length === 0) continue;
 
-        const existing = this.graph.edges.find(
+        const existing = target.edges.find(
           (e) =>
             (e.from === a.id && e.to === b.id) ||
             (e.to === a.id && e.from === b.id),
@@ -187,7 +343,7 @@ export class ProjectMindStore {
         if (existing) {
           existing.files = files;
         } else {
-          this.graph.edges.push({
+          target.edges.push({
             from: a.id,
             to: b.id,
             type: 'shared-code',
@@ -450,11 +606,154 @@ export class ProjectMindStore {
   }
 
   public setFeatureOriginalScope(featureId: string, originalScope: boolean): FeatureEntity | null {
-    const f = this.getFeature(featureId);
+    const f = this.productGraph.features.find((item) => item.id === featureId);
     if (!f) return null;
     f.originalScope = originalScope;
+    this.rebuildProjection();
     this.emit('data');
     return f;
+  }
+
+  public getOpenLoops(filter: OpenLoopStatus | 'active' | 'all' = 'all'): OpenLoopItem[] {
+    const loops = this.productGraph.openLoops ?? [];
+    if (filter === 'all') return loops;
+    if (filter === 'active') return loops.filter((l) => l.status === 'open' || l.status === 'partial');
+    return loops.filter((l) => l.status === filter);
+  }
+
+  public getOpenLoopsForEntity(entity: MapEntity): OpenLoopItem[] {
+    const loops = this.productGraph.openLoops ?? [];
+    if (isFeatureEntity(entity)) {
+      const memberIds = new Set(this.getMembers(entity.id, false).map((m) => m.id));
+      return loops.filter(
+        (l) =>
+          (!entity.isLayerPlatform && l.featureId === entity.id) ||
+          memberIds.has(l.sourceConversationId) ||
+          l.implementedByConversationIds.some((id) => memberIds.has(id)),
+      );
+    }
+    return loops.filter(
+      (l) =>
+        l.sourceConversationId === entity.id ||
+        l.implementedByConversationIds.includes(entity.id),
+    );
+  }
+
+  public renameConversation(id: string, title: string): ConversationEntity | null {
+    const trimmed = title.trim().slice(0, 80);
+    if (!trimmed) return null;
+    const c = this.productGraph.conversations.find((item) => item.id === id);
+    if (!c) return null;
+    c.title = trimmed;
+    c.manualTitle = true;
+    this.rebuildProjection();
+    this.emit('data');
+    return c;
+  }
+
+  public renameFeature(id: string, title: string): FeatureEntity | null {
+    const trimmed = title.trim().slice(0, 60);
+    if (!trimmed) return null;
+    const f = this.productGraph.features.find((item) => item.id === id);
+    if (!f) return null;
+    f.title = trimmed;
+    f.manualTitle = true;
+    this.rebuildProjection();
+    this.emit('data');
+    return f;
+  }
+
+  public setWorkCategory(id: string, workCategory: WorkCategory): void {
+    const c = this.productGraph.conversations.find((item) => item.id === id);
+    if (!c) return;
+    c.workCategory = workCategory;
+    this.rebuildProjection();
+    this.emit('data');
+  }
+
+  public setImplementationStage(id: string, stage: ImplementationStage): void {
+    const c = this.productGraph.conversations.find((item) => item.id === id);
+    if (!c) return;
+    c.implementationStage = stage;
+    this.rebuildProjection();
+    this.emit('data');
+  }
+
+  public recordCheck(
+    id: string,
+    kind: VerificationKind,
+    status: 'passed' | 'failed',
+    note?: string,
+  ): void {
+    const c = this.productGraph.conversations.find((item) => item.id === id);
+    if (!c) return;
+    const checks = [...(c.checks ?? [])];
+    checks.unshift({
+      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      kind,
+      status,
+      recordedAt: new Date().toISOString(),
+      ...(note?.trim() ? { note: note.trim() } : {}),
+      source: 'manual',
+    });
+    c.checks = checks.slice(0, 30);
+    if (status === 'passed' && !c.checks.some((ch) => ch.status === 'failed')) {
+      c.implementationStage = 'verified';
+    } else if (status === 'failed' && c.implementationStage === 'verified') {
+      c.implementationStage = c.filesTouched.length > 0 ? 'edited' : 'reported';
+    }
+    this.rebuildProjection();
+    this.emit('data');
+  }
+
+  public addOpenLoop(input: {
+    title: string;
+    detail?: string;
+    sourceConversationId: string;
+    featureId?: string | null;
+    files?: string[];
+  }): OpenLoopItem | null {
+    const title = input.title.trim().slice(0, 140);
+    if (!title) return null;
+    const nowIso = new Date().toISOString();
+    const item: OpenLoopItem = {
+      id: `loop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      ...(input.detail?.trim() ? { detail: input.detail.trim() } : {}),
+      status: 'open',
+      sourceConversationId: input.sourceConversationId,
+      featureId: input.featureId ?? null,
+      implementedByConversationIds: [],
+      ...(input.files?.length ? { files: input.files.slice(0, 8) } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      source: 'manual',
+    };
+    this.productGraph.openLoops = [item, ...(this.productGraph.openLoops ?? [])];
+    this.rebuildProjection();
+    this.emit('data');
+    return item;
+  }
+
+  public updateOpenLoop(
+    id: string,
+    patch: { status?: OpenLoopStatus; title?: string; progressNote?: string },
+  ): void {
+    const loop = this.productGraph.openLoops?.find((l) => l.id === id);
+    if (!loop) return;
+    if (patch.status) loop.status = patch.status;
+    if (patch.title?.trim()) loop.title = patch.title.trim().slice(0, 140);
+    if (patch.progressNote !== undefined) loop.progressNote = patch.progressNote.trim() || undefined;
+    loop.updatedAt = new Date().toISOString();
+    this.rebuildProjection();
+    this.emit('data');
+  }
+
+  public deleteOpenLoop(id: string): void {
+    if (!this.productGraph.openLoops) return;
+    this.productGraph.openLoops = this.productGraph.openLoops.filter((l) => l.id !== id);
+    this.rebuildProjection();
+    this.emit('data');
   }
 
   public getAttentionSummary(): AttentionSummary {
@@ -751,31 +1050,33 @@ export class ProjectMindStore {
   }
 
   public promoteConversation(id: string): ConversationEntity | null {
-    const c = this.getConversation(id);
+    const c = this.productGraph.conversations.find((item) => item.id === id);
     if (!c) return null;
     c.promotedDay = this.day;
     if (!c.merged) {
       c.lastTouchedDay = this.day;
       c.status = 'active';
     }
+    this.rebuildProjection();
     this.emit('data');
     return c;
   }
 
   public reviveConversation(id: string): ConversationEntity | null {
-    const c = this.getConversation(id);
+    const c = this.productGraph.conversations.find((item) => item.id === id);
     if (!c) return null;
     c.revivedDay = this.day;
     c.lastTouchedDay = this.day;
     c.merged = false;
     c.status = 'active';
     c.tombstone = null;
+    this.rebuildProjection();
     this.emit('data');
     return c;
   }
 
   public killConversation(id: string, tombstone: string): ConversationEntity | null {
-    const c = this.getConversation(id);
+    const c = this.productGraph.conversations.find((item) => item.id === id);
     if (!c) return null;
     c.tombstone =
       tombstone.trim() || `Pruned manually on Day ${this.day}.`;
@@ -785,6 +1086,7 @@ export class ProjectMindStore {
     c.wasMerged = c.merged;
     c.merged = false;
     c.lastTouchedDay = this.day;
+    this.rebuildProjection();
     this.emit('data');
     return c;
   }
@@ -794,7 +1096,7 @@ export class ProjectMindStore {
     title: string,
     role: NodeRole,
   ): ConversationEntity | null {
-    const parent = this.getConversation(parentId);
+    const parent = this.productGraph.conversations.find((item) => item.id === parentId);
     if (!parent) return null;
 
     this.branchSerial++;
@@ -802,7 +1104,7 @@ export class ProjectMindStore {
     let bestScore = -1;
     let bestPoint: Vec3Tuple = [pos[0] + 95, pos[1] + 24, pos[2] + 14];
 
-    const existingOthers = this.graph.conversations;
+    const existingOthers = this.productGraph.conversations;
     for (const r of [92, 130, 175, 235]) {
       for (let i = 0; i < 16; i++) {
         const theta = (i * Math.PI) / 8;
@@ -826,7 +1128,7 @@ export class ProjectMindStore {
     }
 
     // Move "You Are Here" beacon to the newly branched conversation
-    for (const c of this.graph.conversations) {
+    for (const c of this.productGraph.conversations) {
       c.isCurrent = false;
     }
 
@@ -860,19 +1162,96 @@ export class ProjectMindStore {
       position: bestPoint,
     };
 
-    this.graph.conversations.push(created);
-    this.graph.edges.push({
+    this.productGraph.conversations.push(created);
+    this.productGraph.edges.push({
       from: parent.id,
       to: id,
       type: 'lineage',
       weight: 0.78,
       files: created.filesTouched.length ? created.filesTouched : undefined,
     });
-    this.inferSharedCodeEdges();
+    this.inferSharedCodeEdges(this.productGraph);
+    this.rebuildProjection();
 
     this.selectedId = id;
     this.emit('data');
     return created;
+  }
+
+  public buildContinuationBrief(entity: MapEntity): string {
+    const snap = this.getSnapshot(entity);
+    const isFeat = isFeatureEntity(snap);
+    const members = isFeat
+      ? this.getMembers(snap.id).map((m) => this.getConversationSnapshot(m))
+      : [snap];
+    const files = [...new Set(members.flatMap((m) => m.filesTouched))];
+    const decisions = [...new Set(members.flatMap((m) => m.keyDecisions))];
+    const loops = this.getOpenLoopsForEntity(snap).filter(
+      (l) => l.status === 'open' || l.status === 'partial',
+    );
+    const checks = members.flatMap((m) => m.checks ?? []);
+    const latestCheckByKind = new Map<VerificationKind, { status: string; note?: string; command?: string }>();
+    for (const chk of checks) {
+      if (!latestCheckByKind.has(chk.kind)) {
+        latestCheckByKind.set(chk.kind, { status: chk.status, note: chk.note, command: chk.command });
+      }
+    }
+
+    const lines: string[] = [
+      `# Continue: ${snap.title}`,
+      `Project: ${this.config.projectName}`,
+    ];
+    if (!isFeat) {
+      lines.push(`Branch: ${snap.gitBranch}`);
+      if (snap.implementationStage) {
+        lines.push(`Stage: ${STAGE_LABELS[snap.implementationStage]}`);
+      }
+    } else {
+      lines.push(`Conversations: ${members.map((m) => m.title).join(', ')}`);
+    }
+
+    lines.push('', '## Context');
+    if (!isFeat && snap.intent) {
+      lines.push(`Intent: ${snap.intent}`);
+    }
+    lines.push(this.getSummary(snap));
+    if (!isFeat && snap.reportedImpact) {
+      lines.push(`Reported impact: ${snap.reportedImpact}`);
+    }
+
+    if (decisions.length > 0) {
+      lines.push('', '## Key decisions');
+      for (const d of decisions.slice(0, 6)) lines.push(`- ${d}`);
+    }
+
+    if (files.length > 0) {
+      lines.push('', '## Affected files');
+      for (const f of files.slice(0, 14)) {
+        const co = this.getFileCoTouchCount(f);
+        lines.push(`- \`${f}\`${co > 1 ? ` (shared across ${co} threads)` : ''}`);
+      }
+      if (files.length > 14) lines.push(`- …and ${files.length - 14} more`);
+    }
+
+    if (loops.length > 0) {
+      lines.push('', '## Outstanding Open Loops');
+      for (const l of loops.slice(0, 8)) {
+        const note = l.progressNote ? ` — ${l.progressNote}` : '';
+        lines.push(`- [${OPEN_LOOP_STATUS_LABELS[l.status]}] ${l.title}${note}`);
+      }
+    }
+
+    if (latestCheckByKind.size > 0) {
+      lines.push('', '## Verification status');
+      for (const [kind, info] of latestCheckByKind.entries()) {
+        const extra = info.note || info.command || '';
+        const flag = info.status === 'stale' ? ' (STALE — re-run after edits)' : '';
+        lines.push(`- ${VERIFICATION_KIND_LABELS[kind]}: ${info.status}${flag}${extra ? ` · ${extra}` : ''}`);
+      }
+    }
+
+    lines.push('', '## Next step', 'Please continue from this context and focus on the highest-priority open loop.');
+    return lines.join('\n');
   }
 
   public buildContextPayload(entity: MapEntity): string {

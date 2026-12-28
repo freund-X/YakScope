@@ -1,4 +1,4 @@
-export type StackLayer = 'frontend' | 'backend' | '3d' | 'infra' | 'docs' | 'tests';
+export type StackLayer = 'frontend' | 'backend' | 'database' | '3d' | 'infra' | 'docs' | 'tests';
 
 export interface LayerStat {
   layer: StackLayer;
@@ -39,6 +39,7 @@ export interface SpatialContext {
 const LAYER_META: Record<StackLayer, { label: string; color: string }> = {
   frontend: { label: 'Frontend', color: '#63dff5' },
   backend: { label: 'Backend', color: '#bba2ff' },
+  database: { label: 'Database', color: '#fb923c' },
   '3d': { label: '3D / Visuals', color: '#f6c56e' },
   infra: { label: 'Infra & Config', color: '#9aa7c0' },
   docs: { label: 'Docs & Plan', color: '#acd7ff' },
@@ -268,10 +269,19 @@ export function classifyFileLayer(filePath: string): StackLayer {
     return 'infra';
   }
 
-  // 5. Backend / API / Data
+  // 5. Database / Schema / Migrations
   if (
-    ['.py', '.go', '.rs', '.java', '.cs', '.rb', '.php', '.sql', '.prisma', '.proto', '.mjs'].includes(ext) ||
-    parts.some((p) => p === 'server' || p === 'backend' || p === 'api' || p === 'db' || p === 'database' || p === 'hooks' || p === 'workers' || p === 'services')
+    ['.sql', '.prisma', '.drizzle'].includes(ext) ||
+    parts.some((p) => p === 'db' || p === 'database' || p === 'migrations' || p === 'prisma' || p === 'drizzle') ||
+    /(schema|migration|seed)\.(ts|js|sql|prisma)$/i.test(base)
+  ) {
+    return 'database';
+  }
+
+  // 6. Backend / API
+  if (
+    ['.py', '.go', '.rs', '.java', '.cs', '.rb', '.php', '.proto', '.mjs'].includes(ext) ||
+    parts.some((p) => p === 'server' || p === 'backend' || p === 'api' || p === 'hooks' || p === 'workers' || p === 'services')
   ) {
     return 'backend';
   }

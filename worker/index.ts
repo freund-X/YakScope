@@ -42,6 +42,7 @@ export type ClientEventName =
   | 'copy_install_unix'
   | 'copy_install_win'
   | 'copy_install_manual'
+  | 'copy_install_codex'
   | 'click_kofi';
 
 const ALLOWED_CLIENT_EVENTS: ReadonlySet<string> = new Set<ClientEventName>([
@@ -49,6 +50,7 @@ const ALLOWED_CLIENT_EVENTS: ReadonlySet<string> = new Set<ClientEventName>([
   'copy_install_unix',
   'copy_install_win',
   'copy_install_manual',
+  'copy_install_codex',
   'click_kofi',
 ]);
 

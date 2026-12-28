@@ -388,8 +388,12 @@ export function buildReleasePackage(options = {}) {
 
 export function syncWebDownloadArtifacts(rootDir, pkg) {
   const downloadsDir = path.join(rootDir, 'dist', 'downloads');
-  rmSync(downloadsDir, { recursive: true, force: true });
   mkdirSync(downloadsDir, { recursive: true });
+  for (const name of readdirSync(downloadsDir)) {
+    if (/^yakscope-antigravity-plugin-.*\.(zip|sha256)$/i.test(name)) {
+      rmSync(path.join(downloadsDir, name), { force: true });
+    }
+  }
 
   const archivePath = path.join(downloadsDir, pkg.archiveName);
   const shaPath = path.join(downloadsDir, `${pkg.archiveName}.sha256`);

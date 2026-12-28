@@ -468,6 +468,7 @@ export class YakScopeLanding {
     setSrc('#nav-yak-ink', yakInkUrl);
     setSrc('#nav-yak-tile', yakTileUrl);
     setSrc('#dl-yak-tile', yakTileUrl);
+    setSrc('#codex-yak-tile', yakTileUrl);
     setSrc('#hero-shaved-img', sceneShavedUrl);
     setSrc('#night-yak-img', sceneNightUrl);
     setSrc('#kofi-yak-img', sceneNightUrl);
@@ -483,11 +484,13 @@ export class YakScopeLanding {
 
   private hydrateReleaseInfo(): void {
     const release = __YAKSCOPE_PLUGIN_RELEASE__;
+    const codex = __YAKSCOPE_CODEX_RELEASE__;
     const versionLabel = `v${release.version}`;
+    const codexVersionLabel = `v${codex.version} beta`;
 
     const heroNote = this.root.querySelector<HTMLElement>('#hero-release-note');
     if (heroNote) {
-      heroNote.textContent = `Antigravity plugin ${versionLabel} · Direct download ↓`;
+      heroNote.textContent = `Antigravity ${versionLabel} & Codex ${codexVersionLabel} · Direct download ↓`;
     }
 
     const versionEl = this.root.querySelector<HTMLElement>('#dl-version');
@@ -533,6 +536,48 @@ export class YakScopeLanding {
     if (cmdManual) {
       cmdManual.textContent =
         '# Copy yakscope/ so plugin.json sits at:\nmacOS / Linux: ~/.gemini/config/plugins/yakscope/plugin.json\nWindows:       %USERPROFILE%\\.gemini\\config\\plugins\\yakscope\\plugin.json';
+    }
+
+    // Hydrate Codex Desktop (Windows beta) release info
+    const codexVersionEl = this.root.querySelector<HTMLElement>('#codex-version');
+    if (codexVersionEl) codexVersionEl.textContent = codexVersionLabel;
+
+    const codexSizeEl = this.root.querySelector<HTMLElement>('#codex-size');
+    if (codexSizeEl) {
+      codexSizeEl.textContent =
+        codex.sizeBytes !== null ? `${Math.max(1, Math.round(codex.sizeBytes / 1024))} KB .zip` : '.zip';
+    }
+
+    const codexZipLink = this.root.querySelector<HTMLAnchorElement>('#codex-zip-link');
+    if (codexZipLink) {
+      codexZipLink.href = codex.downloadHref;
+      codexZipLink.download = codex.archiveName;
+    }
+
+    const codexShaLink = this.root.querySelector<HTMLAnchorElement>('#codex-sha-link');
+    if (codexShaLink) {
+      codexShaLink.href = codex.shaHref;
+      codexShaLink.download = `${codex.archiveName}.sha256`;
+      if (codex.sha256) {
+        codexShaLink.title = `Download SHA-256 checksum (${codex.sha256})`;
+      }
+    }
+
+    const codexVerifyWrap = this.root.querySelector<HTMLElement>('#codex-verify');
+    if (codexVerifyWrap) {
+      codexVerifyWrap.hidden = !codex.sha256;
+    }
+
+    const codexCmdInstall = this.root.querySelector<HTMLElement>('#codex-cmd-install');
+    if (codexCmdInstall) {
+      codexCmdInstall.textContent = `Expand-Archive .\\${codex.archiveName} .\\yakscope-codex\ncd .\\yakscope-codex; node install.mjs`;
+    }
+
+    const codexCmdVerify = this.root.querySelector<HTMLElement>('#codex-cmd-verify');
+    if (codexCmdVerify) {
+      codexCmdVerify.textContent = codex.sha256
+        ? `Get-FileHash .\\${codex.archiveName} -Algorithm SHA256\n# Expected: ${codex.sha256}`
+        : `Get-FileHash .\\${codex.archiveName} -Algorithm SHA256`;
     }
   }
 
@@ -633,6 +678,108 @@ export class YakScopeLanding {
       copyCmdBtn.addEventListener('click', onCopy);
       this.cleanups.push(() => {
         copyCmdBtn.removeEventListener('click', onCopy);
+        if (timer !== null) window.clearTimeout(timer);
+      });
+    }
+
+    // Platform switcher (Antigravity / Codex Desktop)
+    const platformTabs = Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-dl-platform]'));
+    const platformPanels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-dl-platform-panel]'));
+    const selectPlatform = (key: string, focus = false) => {
+      for (const tab of platformTabs) {
+        const isActive = tab.dataset.dlPlatform === key;
+        tab.setAttribute('aria-selected', String(isActive));
+        tab.tabIndex = isActive ? 0 : -1;
+        if (isActive && focus) tab.focus();
+      }
+      for (const panel of platformPanels) {
+        panel.hidden = panel.dataset.dlPlatformPanel !== key;
+      }
+    };
+    platformTabs.forEach((tab, idx) => {
+      const onClick = () => {
+        if (tab.dataset.dlPlatform) selectPlatform(tab.dataset.dlPlatform);
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const next = platformTabs[(idx + dir + platformTabs.length) % platformTabs.length];
+        if (next?.dataset.dlPlatform) selectPlatform(next.dataset.dlPlatform, true);
+      };
+      tab.addEventListener('click', onClick);
+      tab.addEventListener('keydown', onKeyDown);
+      this.cleanups.push(() => {
+        tab.removeEventListener('click', onClick);
+        tab.removeEventListener('keydown', onKeyDown);
+      });
+    });
+
+    // Codex install tabs & copy button
+    const codexTabs = Array.from(this.root.querySelectorAll<HTMLButtonElement>('[data-codex-tab]'));
+    const codexPanels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-codex-panel]'));
+    const codexCopyBtn = this.root.querySelector<HTMLButtonElement>('#codex-copy-btn');
+    const codexStatusEl = this.root.querySelector<HTMLElement>('#codex-copy-status');
+    let activeCodexTab = 'install';
+
+    const selectCodexTab = (key: string, focus = false) => {
+      activeCodexTab = key;
+      for (const tab of codexTabs) {
+        const isActive = tab.dataset.codexTab === key;
+        tab.setAttribute('aria-selected', String(isActive));
+        tab.tabIndex = isActive ? 0 : -1;
+        if (isActive && focus) tab.focus();
+      }
+      for (const panel of codexPanels) {
+        panel.hidden = panel.dataset.codexPanel !== key;
+      }
+    };
+    codexTabs.forEach((tab, idx) => {
+      const onClick = () => {
+        if (tab.dataset.codexTab) selectCodexTab(tab.dataset.codexTab);
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const next = codexTabs[(idx + dir + codexTabs.length) % codexTabs.length];
+        if (next?.dataset.codexTab) selectCodexTab(next.dataset.codexTab, true);
+      };
+      tab.addEventListener('click', onClick);
+      tab.addEventListener('keydown', onKeyDown);
+      this.cleanups.push(() => {
+        tab.removeEventListener('click', onClick);
+        tab.removeEventListener('keydown', onKeyDown);
+      });
+    });
+
+    if (codexCopyBtn) {
+      let timer: number | null = null;
+      const onCopyCodex = async () => {
+        const activeCode = this.root.querySelector<HTMLElement>(`[data-codex-panel="${activeCodexTab}"] code`);
+        const text = activeCode?.textContent?.trim();
+        if (!text) return;
+        const ok = await this.copyText(text);
+        if (ok) {
+          trackEvent('copy_install_codex', activeCodexTab);
+        }
+        if (timer !== null) window.clearTimeout(timer);
+        codexCopyBtn.textContent = ok ? 'Copied' : 'Failed';
+        codexCopyBtn.classList.toggle('is-copied', ok);
+        if (codexStatusEl) {
+          codexStatusEl.textContent = ok
+            ? 'Codex command copied to clipboard.'
+            : 'Could not copy Codex command.';
+        }
+        timer = window.setTimeout(() => {
+          codexCopyBtn.textContent = 'Copy';
+          codexCopyBtn.classList.remove('is-copied');
+          timer = null;
+        }, 2000);
+      };
+      codexCopyBtn.addEventListener('click', onCopyCodex);
+      this.cleanups.push(() => {
+        codexCopyBtn.removeEventListener('click', onCopyCodex);
         if (timer !== null) window.clearTimeout(timer);
       });
     }

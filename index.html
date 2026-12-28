@@ -92,7 +92,7 @@
             "softwareVersion": "0.6.0",
             "url": "https://yakscope.com/",
             "downloadUrl": "https://yakscope.com/downloads/yakscope-antigravity-plugin-v0.6.0.zip",
-            "description": "A local-first Google Antigravity plugin that turns AI coding conversations and git branches into a visual project memory map with Open Loops and verification tracking.",
+            "description": "A local-first plugin for Google Antigravity and Codex Desktop (Windows beta) that turns AI coding conversations and git branches into a visual project memory map with Open Loops and verification tracking.",
             "image": "https://yakscope.com/og-image.jpg",
             "sameAs": ["https://github.com/freund-X/YakScope"],
             "offers": {
@@ -101,11 +101,12 @@
               "priceCurrency": "USD"
             },
             "featureList": [
+              "Available for Google Antigravity (v0.6.0) and Codex Desktop (v0.4.2 Windows beta)",
               "Interactive 3D and 2D map with Product and Layers views",
               "Intelligent Product Memory with optional zero-API-key AI analysis and daily caps",
               "Open Loops tracking for buried AI recommendations and partial completions",
               "Implementation & verification tracking (Review, Tests, Acceptance) with automatic stale invalidation",
-              "Editable \"Continue in Antigravity\" handoff briefs and nested subagent rollups",
+              "Editable continuation briefs and nested subagent rollups",
               "Local-first storage outside your repo by default (opt-in .yakscope/), zero external telemetry"
             ]
           },
@@ -142,7 +143,7 @@
                 "name": "How do I install the early-access YakScope plugin?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Download the plugin zip from yakscope.com, extract it, and run ./install.sh on macOS/Linux, .\\install.ps1 on Windows PowerShell, or node install.mjs on any OS. You need Node.js 20+; Git is optional and enables branch, commit, and diff correlation."
+                  "text": "For Google Antigravity (v0.6.0, Node.js 20+), download the Antigravity zip from yakscope.com, extract it, and run ./install.sh (macOS/Linux), .\\install.ps1 (Windows PowerShell), or node install.mjs. For Codex Desktop (v0.4.2 Windows beta, Node.js 22.13+ LTS + Codex CLI), download the Codex zip, extract it into a permanent folder (keeping .agents), run node install.mjs, restart Codex Desktop, and review the three hooks in Settings > Hooks."
                 }
               },
               {
@@ -158,7 +159,7 @@
                 "name": "Is YakScope free, and are other coding agents supported?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity is supported today, while support for Claude Code, Codex, and a standalone companion view is coming soon."
+                  "text": "Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity (v0.6.0) and Codex Desktop (v0.4.2 Windows beta) are supported today, while support for Claude Code and a standalone companion view is coming soon."
                 }
               },
               {
@@ -269,7 +270,7 @@
               </h1>
 
               <p class="yk-hero-sub yk-hero-enter">
-                Visual memory for your AI build. Runs right inside Antigravity — see what you built, what the AI suggested and you never finished, what’s actually verified, and where to pick up next.
+                Visual memory for your AI build. Runs in Antigravity and Codex Desktop — see what you built, what the AI suggested and you never finished, what’s actually verified, and where to pick up next.
               </p>
 
               <div class="yk-hero-actions yk-hero-enter">
@@ -296,7 +297,7 @@
 
               <a href="#section-download" class="yk-hero-early yk-hero-enter" data-scroll-to="#section-download">
                 <span class="yk-early-pill">Early access</span>
-                <span id="hero-release-note">Antigravity plugin v0.6.0 · Direct download ↓</span>
+                <span id="hero-release-note">Antigravity v0.6.0 &amp; Codex v0.4.2 beta · Direct download ↓</span>
               </a>
             </div>
 
@@ -616,20 +617,56 @@
             <header class="yk-dl-header yk-dl-reveal">
               <p class="yk-eyebrow">
                 <span class="yk-dot-violet" aria-hidden="true"></span>
-                Early access · Direct Antigravity build
+                Early access · Direct downloads
               </p>
               <h2 class="yk-dl-title">
                 Skip the Marketplace queue.<br />
                 Take the yak home <em>early.</em>
               </h2>
               <p class="yk-dl-lead">
-                While the Marketplace listing is in review, grab the standalone Antigravity plugin straight from here. No account, no waitlist, no paywall — unzip, run one script, and map your real workspace.
+                Grab YakScope directly for <strong>Antigravity</strong> or <strong>Codex Desktop</strong> (Windows beta). No account, no waitlist, no paywall — unzip, run one command, and map your real workspace.
               </p>
             </header>
 
             <div class="yk-dl-grid">
               <!-- Left: Download & Install Card -->
-              <article class="yk-dl-card yk-dl-reveal" aria-label="Download YakScope plugin for Antigravity">
+              <article class="yk-dl-card yk-dl-reveal" aria-label="Download YakScope plugins">
+                <div class="yk-dl-platforms" role="tablist" aria-label="Choose your AI coding environment">
+                  <button
+                    type="button"
+                    role="tab"
+                    id="dl-tab-antigravity"
+                    class="yk-dl-platform-btn"
+                    aria-selected="true"
+                    aria-controls="dl-panel-antigravity"
+                    data-dl-platform="antigravity"
+                  >
+                    <span>Antigravity</span>
+                    <span class="yk-dl-platform-tag">v0.6.0</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="dl-tab-codex"
+                    class="yk-dl-platform-btn"
+                    aria-selected="false"
+                    aria-controls="dl-panel-codex"
+                    tabindex="-1"
+                    data-dl-platform="codex"
+                  >
+                    <span>Codex Desktop</span>
+                    <span class="yk-dl-platform-tag">v0.4.2 beta · Win</span>
+                  </button>
+                </div>
+
+                <!-- Platform 1: Antigravity -->
+                <div
+                  id="dl-panel-antigravity"
+                  class="yk-dl-platform-panel"
+                  role="tabpanel"
+                  aria-labelledby="dl-tab-antigravity"
+                  data-dl-platform-panel="antigravity"
+                >
                 <div class="yk-dl-card-head">
                   <img id="dl-yak-tile" class="yk-dl-logo" alt="" width="44" height="44" />
                   <div class="yk-dl-card-titles">
@@ -726,7 +763,7 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
                 </p>
 
                 <p class="yk-dl-env-note">
-                  <strong>Antigravity</strong> is supported today. Other environments (Claude Code, Codex, or a standalone companion view) are coming soon.
+                  <strong>Antigravity</strong> and <strong>Codex Desktop</strong> (Windows beta) are supported today. Claude Code and a standalone companion view are coming soon.
                 </p>
 
                 <div class="yk-dl-includes" aria-label="Included in plugin package">
@@ -746,6 +783,133 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
                       Verify SHA-256
                     </a>
                   </span>
+                </div>
+                </div>
+
+                <!-- Platform 2: Codex Desktop (Windows Beta) -->
+                <div
+                  id="dl-panel-codex"
+                  class="yk-dl-platform-panel"
+                  role="tabpanel"
+                  aria-labelledby="dl-tab-codex"
+                  data-dl-platform-panel="codex"
+                  hidden
+                >
+                  <div class="yk-dl-card-head">
+                    <img id="codex-yak-tile" class="yk-dl-logo" alt="" width="44" height="44" />
+                    <div class="yk-dl-card-titles">
+                      <h3>YakScope for Codex Desktop</h3>
+                      <div class="yk-dl-chips">
+                        <span id="codex-version" class="yk-dl-chip yk-dl-chip-accent">v0.4.2 beta</span>
+                        <span id="codex-size" class="yk-dl-chip">469 KB .zip</span>
+                        <span class="yk-dl-chip">Windows beta</span>
+                        <span class="yk-dl-chip">Node.js 22.13+ LTS</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="yk-dl-cta-row">
+                    <a
+                      id="codex-zip-link"
+                      class="yk-btn yk-btn-primary"
+                      href="./downloads/yakscope-codex-v0.4.2.zip"
+                      download="yakscope-codex-v0.4.2.zip"
+                      data-magnetic
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                      </svg>
+                      <span class="yk-btn-roll">
+                        <span>Download Codex plugin (Windows beta)</span>
+                        <span aria-hidden="true">Download Codex plugin (Windows beta)</span>
+                      </span>
+                    </a>
+                  </div>
+
+                  <div class="yk-install-box">
+                    <div class="yk-install-head">
+                      <div class="yk-install-tabs" role="tablist" aria-label="Codex install commands">
+                        <button
+                          type="button"
+                          role="tab"
+                          id="codex-tab-install"
+                          class="yk-install-tab"
+                          aria-selected="true"
+                          aria-controls="codex-panel-install"
+                          data-codex-tab="install"
+                        >
+                          PowerShell
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          id="codex-tab-verify"
+                          class="yk-install-tab"
+                          aria-selected="false"
+                          aria-controls="codex-panel-verify"
+                          tabindex="-1"
+                          data-codex-tab="verify"
+                        >
+                          Verify SHA-256
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          id="codex-tab-uninstall"
+                          class="yk-install-tab"
+                          aria-selected="false"
+                          aria-controls="codex-panel-uninstall"
+                          tabindex="-1"
+                          data-codex-tab="uninstall"
+                        >
+                          Upgrade / Uninstall
+                        </button>
+                      </div>
+                      <button type="button" id="codex-copy-btn" class="yk-copy-btn" aria-label="Copy Codex command">
+                        Copy
+                      </button>
+                    </div>
+
+                    <div id="codex-panel-install" role="tabpanel" aria-labelledby="codex-tab-install" data-codex-panel="install">
+                      <pre class="yk-install-pre" data-lenis-prevent><code id="codex-cmd-install">Expand-Archive .\yakscope-codex-v0.4.2.zip .\yakscope-codex
+cd .\yakscope-codex; node install.mjs</code></pre>
+                    </div>
+                    <div id="codex-panel-verify" role="tabpanel" aria-labelledby="codex-tab-verify" data-codex-panel="verify" hidden>
+                      <pre class="yk-install-pre" data-lenis-prevent><code id="codex-cmd-verify">Get-FileHash .\yakscope-codex-v0.4.2.zip -Algorithm SHA256
+# Expected: 3fdd5363748c2adf956b648b51dea1f065fa8e884e3ee91cdd67bd6c9f6b41b7</code></pre>
+                    </div>
+                    <div id="codex-panel-uninstall" role="tabpanel" aria-labelledby="codex-tab-uninstall" data-codex-panel="uninstall" hidden>
+                      <pre class="yk-install-pre" data-lenis-prevent><code id="codex-cmd-uninstall">codex plugin remove yakscope@yakscope-local
+codex plugin marketplace remove yakscope-local</code></pre>
+                    </div>
+                    <span id="codex-copy-status" class="yk-sr-only" aria-live="polite"></span>
+                  </div>
+
+                  <p class="yk-dl-footnote">
+                    Extract the entire ZIP into a <strong>permanent folder</strong> (keep the hidden <code>.agents</code> folder; no <code>npm install</code> needed). Requires a local Codex CLI with <code>codex plugin add</code>. Restart Codex Desktop, review the three hooks (<code>SessionStart</code>, <code>PostToolUse</code>, <code>Stop</code> → <code>runtime/record.mjs</code>) under <strong>Settings → Hooks</strong> or <code>/hooks</code>, then ask <code>"Open YakScope with local project history"</code> (or <code>"Open the YakScope Daytrip sample"</code>).
+                  </p>
+
+                  <p class="yk-dl-env-note">
+                    <strong>Memory starts off.</strong> Enabling <strong>Memory → Enable for new turns</strong> sends short excerpts (default 6 calls/day per project) to your signed-in Codex account — no separate API key needed. Earlier chats require separate confirmation under <strong>Analyze project history</strong>.
+                  </p>
+
+                  <div class="yk-dl-includes" aria-label="Included in Codex plugin package">
+                    <span>Windows beta · Codex Desktop</span><i>·</i>
+                    <span>Local hooks + browser map</span><i>·</i>
+                    <span>Opt-in Product Memory (6 calls/day)</span><i>·</i>
+                    <span>Open Loops &amp; Product/Layers</span>
+                    <span id="codex-verify" class="yk-dl-verify-inline">
+                      <i>·</i>
+                      <a
+                        id="codex-sha-link"
+                        class="yk-mono-link"
+                        href="./downloads/yakscope-codex-v0.4.2.zip.sha256"
+                        download="yakscope-codex-v0.4.2.zip.sha256"
+                      >
+                        Verify SHA-256
+                      </a>
+                    </span>
+                  </div>
                 </div>
               </article>
 
@@ -822,7 +986,7 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
 
                 <details class="yk-faq-item" name="yk-faq">
                   <summary>How do I install the early-access YakScope plugin?</summary>
-                  <p>Download the plugin zip from yakscope.com, extract it, and run ./install.sh on macOS/Linux, .\install.ps1 on Windows PowerShell, or node install.mjs on any OS. You need Node.js 20+; Git is optional and enables branch, commit, and diff correlation.</p>
+                  <p>For Google Antigravity (v0.6.0, Node.js 20+), download the Antigravity zip from yakscope.com, extract it, and run ./install.sh (macOS/Linux), .\install.ps1 (Windows PowerShell), or node install.mjs. For Codex Desktop (v0.4.2 Windows beta, Node.js 22.13+ LTS + Codex CLI), download the Codex zip, extract it into a permanent folder (keeping .agents), run node install.mjs, restart Codex Desktop, and review the three hooks in Settings &gt; Hooks.</p>
                 </details>
 
                 <details class="yk-faq-item" name="yk-faq">
@@ -832,7 +996,7 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
 
                 <details class="yk-faq-item" name="yk-faq">
                   <summary>Is YakScope free, and are other coding agents supported?</summary>
-                  <p>Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity is supported today, while support for Claude Code, Codex, and a standalone companion view is coming soon.</p>
+                  <p>Yes — early-access builds are free to download and use with no paywall, waitlist, or account (optional tips are welcome on Ko-fi). Google Antigravity (v0.6.0) and Codex Desktop (v0.4.2 Windows beta) are supported today, while support for Claude Code and a standalone companion view is coming soon.</p>
                 </details>
 
                 <details class="yk-faq-item" name="yk-faq">
@@ -856,9 +1020,9 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
 
           <div class="yk-closer-inner">
             <p class="yk-closer-strip">
-              <span>BUILT FOR <strong>ANTIGRAVITY</strong></span>
+              <span>BUILT FOR <strong>ANTIGRAVITY &amp; CODEX</strong></span>
               <i>·</i>
-              <span class="yk-closer-soon">CLAUDE CODE, CODEX &amp; OTHERS — COMING SOON</span>
+              <span class="yk-closer-soon">CLAUDE CODE &amp; OTHERS — COMING SOON</span>
             </p>
 
             <h2 class="yk-closer-title">
@@ -915,9 +1079,9 @@ Windows:       %USERPROFILE%\.gemini\config\plugins\yakscope\plugin.json</code><
 
         <div class="chat-env-bar" role="group" aria-label="Preview coding environment">
           <button type="button" class="chat-env-btn is-active" data-env="antigravity" aria-pressed="true">Antigravity</button>
+          <button type="button" class="chat-env-btn" data-env="codex" aria-pressed="false" title="Preview Codex">Codex</button>
           <button type="button" class="chat-env-btn is-soon" data-env="claude-code" aria-pressed="false" disabled title="Coming soon">Claude Code</button>
-          <button type="button" class="chat-env-btn is-soon" data-env="codex" aria-pressed="false" disabled title="Coming soon">Codex</button>
-          <span class="chat-env-soon-tag">Others coming soon</span>
+          <span class="chat-env-soon-tag">Claude Code coming soon</span>
         </div>
         <p class="chat-env-note">Antigravity side-pane preview · YakScope opens right beside your chat →</p>
 

@@ -1,11 +1,11 @@
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const isApp = process.env.BUILD_TARGET === 'app';
 const rootDir = process.cwd();
-const DOWNLOAD_FILE_RE = /^yakscope-antigravity-plugin-v[0-9A-Za-z._-]+\.zip(\.sha256)?$/;
+const DOWNLOAD_FILE_RE = /^yakscope-(?:antigravity-plugin|codex)-v[0-9A-Za-z._-]+\.zip(\.sha256)?$/;
 
 function resolvePluginRelease() {
   let version = '0.5.0';
@@ -49,6 +49,54 @@ function resolvePluginRelease() {
   };
 }
 
+function resolveCodexRelease() {
+  let version = '0.4.2';
+  let archiveName = `yakscope-codex-v${version}.zip`;
+  const searchDirs = [
+    path.join(rootDir, 'public', 'downloads'),
+    path.join(rootDir, 'dist', 'downloads'),
+  ];
+
+  for (const dir of searchDirs) {
+    if (!existsSync(dir)) continue;
+    const match = readdirSync(dir)
+      .filter((name) => /^yakscope-codex-v[0-9A-Za-z._-]+\.zip$/i.test(name))
+      .sort()
+      .pop();
+    if (match) {
+      archiveName = match;
+      const verMatch = match.match(/-v([0-9A-Za-z._-]+)\.zip$/i);
+      if (verMatch?.[1]) version = verMatch[1];
+      break;
+    }
+  }
+
+  const shaName = `${archiveName}.sha256`;
+  let sizeBytes: number | null = null;
+  let sha256: string | null = null;
+
+  for (const dir of searchDirs) {
+    const zipPath = path.join(dir, archiveName);
+    if (sizeBytes === null && existsSync(zipPath)) {
+      sizeBytes = statSync(zipPath).size;
+    }
+    const shaPath = path.join(dir, shaName);
+    if (sha256 === null && existsSync(shaPath)) {
+      const token = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0];
+      if (token) sha256 = token;
+    }
+  }
+
+  return {
+    version,
+    archiveName,
+    downloadHref: `./downloads/${archiveName}`,
+    shaHref: `./downloads/${shaName}`,
+    sizeBytes,
+    sha256,
+  };
+}
+
 function servePluginDownloads(): Plugin {
   return {
     name: 'yakscope-serve-plugin-downloads',
@@ -62,6 +110,7 @@ function servePluginDownloads(): Plugin {
         }
 
         const candidates = [
+          path.join(rootDir, 'public', 'downloads', filename),
           path.join(rootDir, 'dist', 'downloads', filename),
           path.join(rootDir, 'dist', 'release', filename),
         ];
@@ -87,6 +136,7 @@ export default defineConfig({
   publicDir: isApp ? false : 'public',
   define: {
     __YAKSCOPE_PLUGIN_RELEASE__: JSON.stringify(resolvePluginRelease()),
+    __YAKSCOPE_CODEX_RELEASE__: JSON.stringify(resolveCodexRelease()),
   },
   server: {
     port: 5173,

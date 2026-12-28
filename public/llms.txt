@@ -35,11 +35,13 @@ When building with AI coding agents, one small prompt routinely splits into mult
 
 ## Supported Environments
 
-- **Google Antigravity:** Supported today (direct early-access plugin download v0.6.0).
-- **Other agents (Claude Code, Codex, standalone companion view):** Planned / coming soon.
+- **Google Antigravity:** Supported today (direct early-access plugin download v0.6.0, macOS/Linux/Windows).
+- **Codex Desktop:** Supported today (Windows beta v0.4.2, direct download with local hooks & browser map).
+- **Other agents (Claude Code, standalone companion view):** Planned / coming soon.
 
 ## Installation & Requirements
 
+### Google Antigravity (v0.6.0)
 - **Prerequisites:** Node.js 20+ (Git is optional and enables branch/commit/diff correlation and optional `.yakscope/` storage).
 - **Direct Download (v0.6.0):**
   - Archive: https://yakscope.com/downloads/yakscope-antigravity-plugin-v0.6.0.zip
@@ -47,6 +49,16 @@ When building with AI coding agents, one small prompt routinely splits into mult
 - **Install Scripts:** Extract the zip and run `./install.sh` (macOS/Linux), `.\install.ps1` (Windows PowerShell), or `node install.mjs` (any OS).
 - **Manual Install Path:** `~/.gemini/config/plugins/yakscope/` (`%USERPROFILE%\.gemini\config\plugins\yakscope\` on Windows).
 - **Uninstall:** Run `node install.mjs --uninstall`.
+
+### Codex Desktop (v0.4.2 Windows beta)
+- **Prerequisites:** Local Codex CLI supporting `codex plugin add`, Node.js 22.13+ LTS (Git optional, no `npm install` needed).
+- **Direct Download (v0.4.2 beta):**
+  - Archive: https://yakscope.com/downloads/yakscope-codex-v0.4.2.zip
+  - SHA-256 Checksum: https://yakscope.com/downloads/yakscope-codex-v0.4.2.zip.sha256
+  - Expected SHA-256: `3fdd5363748c2adf956b648b51dea1f065fa8e884e3ee91cdd67bd6c9f6b41b7`
+- **Install:** Extract the entire zip into a permanent folder (keeping the hidden `.agents` folder), run `node install.mjs`, restart Codex Desktop, review the 3 hooks (`SessionStart`, `PostToolUse`, `Stop` -> `runtime/record.mjs`) under **Settings -> Hooks** or `/hooks`, then ask `"Open YakScope with local project history"` (or `"Open the YakScope Daytrip sample"`).
+- **Product Memory (opt-in):** Starts off. Enabling **Memory -> Enable for new turns** sends short excerpts (default 6 calls/day per project per UTC day) to your signed-in Codex account; earlier chats require separate confirmation under **Analyze project history**.
+- **Uninstall / Upgrade:** Run `codex plugin remove yakscope@yakscope-local` and `codex plugin marketplace remove yakscope-local`.
 
 ## Pricing
 

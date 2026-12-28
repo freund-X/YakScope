@@ -49,6 +49,16 @@ test('helper classifiers handle referrers, OS buckets, downloads, and event payl
     filename: 'yakscope-antigravity-plugin-v0.5.0.zip.sha256',
     version: '0.5.0',
   });
+  assert.deepEqual(classifyDownload('/downloads/yakscope-codex-v0.4.2.zip'), {
+    event: 'download_zip',
+    filename: 'yakscope-codex-v0.4.2.zip',
+    version: '0.4.2',
+  });
+  assert.deepEqual(classifyDownload('/downloads/yakscope-codex-v0.4.2.zip.sha256'), {
+    event: 'download_sha256',
+    filename: 'yakscope-codex-v0.4.2.zip.sha256',
+    version: '0.4.2',
+  });
 
   assert.deepEqual(parseEventPayload('{"event":"explore_sample","label":" hero "}'), {
     event: 'explore_sample',
@@ -181,6 +191,26 @@ test('Worker handles POST /api/event validation, allowlist, and method checks', 
   assert.deepEqual(points[0], {
     indexes: ['copy_install_win'],
     blobs: ['copy_install_win', '', '', 'yakscope.com', 'XX', 'windows'],
+    doubles: [1],
+  });
+
+  const codexRes = await worker.fetch(
+    new Request('https://yakscope.com/api/event', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        referer: 'https://yakscope.com/',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      },
+      body: JSON.stringify({ event: 'copy_install_codex', label: 'install' }),
+    }),
+    env,
+  );
+  assert.equal(codexRes.status, 204);
+  assert.equal(points.length, 2);
+  assert.deepEqual(points[1], {
+    indexes: ['copy_install_codex'],
+    blobs: ['copy_install_codex', 'install', '', 'yakscope.com', 'XX', 'windows'],
     doubles: [1],
   });
 });
